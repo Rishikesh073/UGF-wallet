@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    background: #050b12;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+}
+
+@layer utilities {
+  .glow-green {
+    box-shadow: 0 0 20px rgba(74, 222, 128, 0.3), 0 0 60px rgba(74, 222, 128, 0.08);
+  }
+  .glow-green-sm {
+    box-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
+  }
+  .glow-red {
+    box-shadow: 0 0 20px rgba(248, 113, 113, 0.25);
+  }
+  .glow-blue {
+    box-shadow: 0 0 20px rgba(96, 165, 250, 0.25);
+  }
+  .glow-purple {
+    box-shadow: 0 0 20px rgba(192, 132, 252, 0.25);
+  }
+  .glass {
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .glass-light {
+    background: rgba(30, 41, 59, 0.52);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+@keyframes slideInUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.animate-slide-in-up { animation: slideInUp 0.3s ease-out forwards; }
+.animate-float { animation: float 3s ease-in-out infinite; }
+.animate-blink { animation: blink-cursor 1s step-end infinite; }
+
+.log-entry {
+  animation: slideInUp 0.25s ease-out forwards;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+::-webkit-scrollbar-thumb { background: rgba(74, 222, 128, 0.3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(74, 222, 128, 0.5); }

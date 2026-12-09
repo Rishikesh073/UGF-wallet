@@ -1,0 +1,22 @@
+{
+  "name": "ugf-wallet-v2-contracts",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Production-grade Solidity contracts for UGF Wallet v2 (BadgeNFTv2, TokenSwapRouter, AuctionEscrow).",
+  "scripts": {
+    "compile": "npx hardhat compile --config hardhat.config.js",
+    "test": "npx hardhat test --config hardhat.config.js",
+    "deploy:local": "npx hardhat run scripts/deploy.js --network hardhat --config hardhat.config.js",
+    "deploy:sepolia": "npx hardhat run scripts/deploy.js --network baseSepolia --config hardhat.config.js",
+    "deploy:mainnet": "npx hardhat run scripts/deploy.js --network base --config hardhat.config.js",
+    "verify:sepolia": "npx hardhat verify --network baseSepolia --config hardhat.config.js"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.22.0"
+  }
+}
