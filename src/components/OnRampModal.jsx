@@ -1,16 +1,28 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { IS_MAINNET } from "../config/networks.js";
 import { TOKENS } from "../config/tokens.js";
 import { isAddress, zeroAddress } from "viem";
 
-export default function OnRampModal({ isOpen, onClose, address, onClaimFaucet }) {
+export default function OnRampModal({ isOpen, onClose, wallet }) {
+  const address = wallet?.address;
+  const onClaimFaucet = wallet?.claimStagingFaucet;
+
+  const dialogRef = useRef(null);
   const [fiatAmount, setFiatAmount] = useState("50");
   const [asset, setAsset] = useState("USDC");
   const [provider, setProvider] = useState("coinbase");
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
 
   const handleLaunchOnRamp = async () => {
     if (!address) {
@@ -37,6 +49,7 @@ export default function OnRampModal({ isOpen, onClose, address, onClaimFaucet })
   };
 
   const handleStagingFaucet = async (token) => {
+    if (!onClaimFaucet) return;
     setLoading(true);
     setStatus(null);
     try {
@@ -50,103 +63,138 @@ export default function OnRampModal({ isOpen, onClose, address, onClaimFaucet })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="glass rounded-2xl border border-slate-700 max-w-md w-full p-5 space-y-4">
-        <div className="flex items-center justify-between">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="onramp-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
+    >
+      <div className="space-y-5">
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-base font-bold text-white">
-              {IS_MAINNET ? "Fund Wallet with Real Money" : "Fund Wallet (Staging & Fiat On-Ramp)"}
+            <h3 id="onramp-title" className="text-[26px] font-extrabold m-0 leading-tight">
+              {IS_MAINNET ? "Add funds on Base" : "Fund Wallet (Public Faucets & On-Ramp)"}
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-sm text-ink/75 m-0 mt-1">
               {IS_MAINNET
-                ? "Buy real USDC or ETH on Base via regulated providers."
-                : "Claim Base Sepolia staging tokens or test fiat on-ramp URLs."}
+                ? "Buy USDC or ETH on Base via Coinbase Onramp or Transak."
+                : "Get free Base Sepolia USDC & ETH from public faucets, or claim staging swap tokens."}
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white text-sm cursor-pointer">
-            ✕
-          </button>
-        </div>
-
-        <div className="rounded-xl border border-slate-700/70 bg-slate-900/60 p-4 space-y-3">
-          <p className="text-xs font-semibold text-blue-300 uppercase tracking-wider">Fiat On-Ramp (Card / Bank / UPI)</p>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Amount (USD)</label>
-              <input
-                type="number"
-                min="10"
-                value={fiatAmount}
-                onChange={(e) => setFiatAmount(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Receive Asset</label>
-              <select
-                value={asset}
-                onChange={(e) => setAsset(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white"
-              >
-                <option value="USDC">USDC (Base)</option>
-                <option value="ETH">ETH (Base)</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            {["coinbase", "transak"].map((p) => (
-              <button
-                key={p}
-                onClick={() => setProvider(p)}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold capitalize border cursor-pointer ${
-                  provider === p
-                    ? "bg-blue-500/20 text-blue-300 border-blue-500/40"
-                    : "bg-slate-900 text-slate-400 border-slate-700"
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={handleLaunchOnRamp}
-            disabled={loading}
-            className="w-full py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white cursor-pointer disabled:opacity-50"
-          >
-            {loading ? "Preparing session…" : `Continue to ${provider === "coinbase" ? "Coinbase Onramp" : "Transak"}`}
+          <button type="button" onClick={onClose} className="ugf-btn ugf-btn-outline ugf-btn-sm">
+            Close
           </button>
         </div>
 
         {!IS_MAINNET && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-2">
-            <p className="text-xs font-semibold text-emerald-300 uppercase tracking-wider">Base Sepolia Staging Faucets</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-aqua p-4 space-y-3">
+            <p className="text-sm font-extrabold m-0">Public Base Sepolia Faucets (USDC &amp; ETH)</p>
+            <p className="text-xs text-ink/80 m-0">
+              Badge minting uses official Base Sepolia USDC (<code>0x036C…CF7e</code>). Claim free testnet USDC &amp; ETH:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="https://faucet.circle.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="ugf-btn ugf-btn-dark ugf-btn-sm no-underline"
+              >
+                Circle USDC Faucet ↗
+              </a>
+              <a
+                href="https://portal.cdp.coinbase.com/products/faucet"
+                target="_blank"
+                rel="noreferrer"
+                className="ugf-btn ugf-btn-outline ugf-btn-sm no-underline"
+              >
+                Coinbase Base Sepolia Faucet ↗
+              </a>
+            </div>
+          </div>
+        )}
+
+        {!IS_MAINNET && (
+          <div className="rounded-2xl bg-lavender p-4 space-y-3">
+            <p className="text-sm font-extrabold m-0">Staging Swap Token Faucets (1h cooldown)</p>
+            <div className="grid grid-cols-3 gap-2">
               {TOKENS.filter((t) => t.hasFaucet && isAddress(t.address) && t.address !== zeroAddress).map((t) => (
                 <button
                   key={t.symbol}
+                  type="button"
                   onClick={() => handleStagingFaucet(t)}
-                  disabled={loading}
-                  className="py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer disabled:opacity-50"
+                  disabled={loading || !address}
+                  className="ugf-btn ugf-btn-dark ugf-btn-sm"
                 >
-                  + Claim {t.symbol}
+                  + {t.symbol}
                 </button>
               ))}
             </div>
           </div>
         )}
 
+        <div className="rounded-2xl border-2 border-ink/15 p-4 space-y-3">
+          <p className="text-sm font-extrabold m-0">Fiat On-Ramp (Card / Bank)</p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-semibold block">
+              Amount (USD)
+              <input
+                type="number"
+                min="10"
+                value={fiatAmount}
+                onChange={(e) => setFiatAmount(e.target.value)}
+                className="mt-1"
+              />
+            </label>
+            <label className="text-xs font-semibold block">
+              Receive Asset
+              <select value={asset} onChange={(e) => setAsset(e.target.value)} className="mt-1">
+                <option value="USDC">USDC (Base)</option>
+                <option value="ETH">ETH (Base)</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="flex gap-2">
+            {["coinbase", "transak"].map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setProvider(p)}
+                className={`flex-1 ugf-btn ugf-btn-sm capitalize ${
+                  provider === p ? "ugf-btn-dark" : "ugf-btn-outline"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLaunchOnRamp}
+            disabled={loading}
+            className="ugf-btn w-full"
+          >
+            {loading ? "Preparing session…" : `Continue to ${provider === "coinbase" ? "Coinbase Onramp" : "Transak"}`}
+          </button>
+        </div>
+
         {status && (
           <div
-            className={`p-3 rounded-xl text-xs ${
-              status.type === "error"
-                ? "bg-red-950/40 text-red-300 border border-red-500/30"
-                : "bg-emerald-950/40 text-emerald-300 border border-emerald-500/30"
+            role="status"
+            className={`rounded-2xl p-3 text-sm font-semibold ${
+              status.type === "error" ? "bg-pink text-ink" : "bg-aqua text-ink"
             }`}
           >
             {status.text}
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

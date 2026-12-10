@@ -72,3 +72,21 @@ export async function markLocalAuctionSettled(auctionId, txHash) {
   const list = getLocalAuctions();
   saveLocalAuctions(list.map((a) => (a.id === auctionId ? { ...a, settled: true, settlement_tx_hash: txHash } : a)));
 }
+
+export async function fetchUserProfiles(wallets = []) {
+  if (!supabase || !wallets.length) return {};
+  const unique = [...new Set(wallets.filter(Boolean).map((w) => w.toLowerCase()))];
+  if (!unique.length) return {};
+  const { data } = await supabase.from("users").select("wallet_address, display_name").in("wallet_address", unique);
+  const map = {};
+  for (const row of data || []) {
+    if (row.display_name) map[row.wallet_address.toLowerCase()] = row.display_name;
+  }
+  return map;
+}
+
+export async function fetchMyBidAuctionIds(wallet) {
+  if (!supabase || !wallet) return new Set();
+  const { data } = await supabase.from("bids").select("auction_id").eq("bidder", wallet.toLowerCase());
+  return new Set((data || []).map((b) => b.auction_id));
+}

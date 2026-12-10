@@ -2,23 +2,21 @@ import { useState, useEffect, useCallback } from "react";
 import { useAccount, usePublicClient } from "wagmi";
 import { isAddress } from "viem";
 import { BADGE_NFT_ADDRESS, BADGE_NFT_V2_ABI } from "../config/contracts.js";
-import { useAuctionEscrow } from "../hooks/useAuctionEscrow.js";
+import { ACTIVE_CHAIN, ACTIVE_CHAIN_ID } from "../config/networks.js";
 
-export default function MyNFTs({ onNavigate }) {
+const CARD_COLORS = [
+  { bg: "#ffd23f", rot: "-2deg" },
+  { bg: "#a9f0ff", rot: "2deg" },
+  { bg: "#ffc4e1", rot: "-2deg" },
+  { bg: "#ece9ff", rot: "2deg" },
+];
+
+export default function MyNFTs({ onStartAuction, onNavigate }) {
   const { address, isConnected } = useAccount();
-  const publicClient = usePublicClient();
-  const { createEscrowAuction, isBusy } = useAuctionEscrow({
-    onSuccess: () => {
-      loadNFTs();
-      onNavigate("auction");
-    },
-  });
+  const publicClient = usePublicClient({ chainId: ACTIVE_CHAIN_ID });
 
   const [nfts, setNfts] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedNft, setSelectedNft] = useState(null);
-  const [reservePrice, setReservePrice] = useState("1.00");
-  const [durationMins, setDurationMins] = useState("30");
   const [error, setError] = useState(null);
 
   const loadNFTs = useCallback(async () => {
@@ -27,6 +25,7 @@ export default function MyNFTs({ onNavigate }) {
       return;
     }
     setLoading(true);
+    setError(null);
     try {
       const bal = await publicClient.readContract({
         address: BADGE_NFT_ADDRESS,
@@ -44,6 +43,7 @@ export default function MyNFTs({ onNavigate }) {
           args: [address, BigInt(i)],
         });
         let name = `UGF Badge #${tokenId}`;
+        let rarity = "Badge";
         try {
           const uri = await publicClient.readContract({
             address: BADGE_NFT_ADDRESS,
@@ -54,15 +54,17 @@ export default function MyNFTs({ onNavigate }) {
           if (uri.startsWith("data:application/json;base64,")) {
             const parsed = JSON.parse(atob(uri.split(",")[1]));
             name = parsed.name || name;
+            const rarityAttr = parsed.attributes?.find((a) => a.trait_type === "Rarity");
+            if (rarityAttr?.value) rarity = rarityAttr.value;
           }
         } catch {
           // keep fallback name
         }
-        items.push({ tokenId: tokenId.toString(), name });
+        items.push({ tokenId: tokenId.toString(), name, rarity });
       }
       setNfts(items);
     } catch (err) {
-      console.error("Failed loading NFTs:", err);
+      setError(err?.shortMessage || err?.message || "Failed loading NFTs");
     } finally {
       setLoading(false);
     }
@@ -72,108 +74,82 @@ export default function MyNFTs({ onNavigate }) {
     loadNFTs();
   }, [loadNFTs]);
 
-  const handleList = async (e) => {
-    e.preventDefault();
-    if (!selectedNft) return;
-    setError(null);
-    try {
-      await createEscrowAuction({
-        tokenId: selectedNft.tokenId,
-        nftName: selectedNft.name,
-        reserveUSD: reservePrice,
-        durationMinutes: Number(durationMins),
-      });
-      setSelectedNft(null);
-    } catch (err) {
-      setError(err?.shortMessage || err?.message || "Failed to list in escrow");
-    }
-  };
-
   if (!isConnected) {
     return (
-      <div className="glass rounded-2xl border border-slate-800 p-8 text-center text-xs text-slate-400">
-        Connect your wallet to inspect owned BadgeNFTv2 tokens and list them in AuctionEscrow.
-      </div>
+      <section className="space-y-6">
+        <h2 className="rise text-[clamp(34px,5vw,56px)] font-extrabold leading-none tracking-[-0.02em] m-0">
+          My NFTs
+          <small className="block text-lg font-normal tracking-normal mt-2.5 text-ink/75">
+            Connect your wallet on {ACTIVE_CHAIN.name} to view your BadgeNFT v2 collection.
+          </small>
+        </h2>
+        <div className="ugf-panel rise text-center py-12">
+          <p className="text-base text-ink/75 m-0">
+            Connect a wallet in the header to inspect owned badges and start an escrow auction.
+          </p>
+        </div>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-white">My Minted NFTs</h2>
-          <p className="text-xs text-slate-400">Lock any owned NFT into AuctionEscrow for trustless gasless bidding.</p>
-        </div>
-        <button onClick={loadNFTs} className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer">
+    <section className="space-y-7">
+      <div className="rise flex flex-wrap items-end justify-between gap-4">
+        <h2 className="text-[clamp(34px,5vw,56px)] font-extrabold leading-none tracking-[-0.02em] m-0">
+          My NFTs
+          <small className="block text-lg font-normal tracking-normal mt-2.5 text-ink/75">
+            {nfts.length} {nfts.length === 1 ? "badge" : "badges"} owned on {ACTIVE_CHAIN.name} ·{" "}
+            <span className="font-mono text-sm">
+              {BADGE_NFT_ADDRESS.slice(0, 6)}…{BADGE_NFT_ADDRESS.slice(-4)}
+            </span>
+          </small>
+        </h2>
+        <button type="button" onClick={loadNFTs} disabled={loading} className="ugf-btn ugf-btn-outline ugf-btn-sm">
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
-      {nfts.length === 0 ? (
-        <div className="glass rounded-2xl border border-slate-800 p-8 text-center space-y-3">
-          <p className="text-xs text-slate-400">No BadgeNFTv2 assets found in your wallet yet.</p>
-          <button onClick={() => onNavigate("mint")} className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer">
-            Mint Your First Badge →
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {nfts.map((nft) => (
-            <div key={nft.tokenId} className="glass rounded-2xl border border-slate-800 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-white">{nft.name}</span>
-                <span className="text-xs font-mono text-emerald-400">#{nft.tokenId}</span>
-              </div>
-              <button
-                onClick={() => setSelectedNft(nft)}
-                className="w-full py-2 rounded-xl text-xs font-bold bg-purple-600/25 hover:bg-purple-600/40 text-purple-300 border border-purple-500/40 cursor-pointer"
-              >
-                Sell in Escrow Auction
-              </button>
-            </div>
-          ))}
+      {error && (
+        <div role="alert" className="ugf-panel bg-pink font-semibold">
+          {error}
         </div>
       )}
 
-      {selectedNft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <form onSubmit={handleList} className="glass rounded-2xl border border-purple-500/40 max-w-sm w-full p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">List {selectedNft.name}</h3>
-              <button type="button" onClick={() => setSelectedNft(null)} className="text-slate-400 text-xs cursor-pointer">✕</button>
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Reserve Price (USD / USDC)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={reservePrice}
-                onChange={(e) => setReservePrice(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Duration (minutes)</label>
-              <input
-                type="number"
-                min="1"
-                value={durationMins}
-                onChange={(e) => setDurationMins(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              />
-            </div>
-            {error && <p className="text-xs text-red-300">{error}</p>}
-            <button
-              type="submit"
-              disabled={isBusy}
-              className="w-full py-2.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white cursor-pointer disabled:opacity-40"
-            >
-              {isBusy ? "Approving & Locking in Escrow…" : "Lock NFT & Start Auction"}
-            </button>
-          </form>
+      {loading && nfts.length === 0 ? (
+        <div className="ugf-panel text-center py-12 text-ink/70">Loading your badges…</div>
+      ) : nfts.length === 0 ? (
+        <div className="ugf-panel rise text-center py-12 space-y-4">
+          <p className="text-base text-ink/75 m-0">No BadgeNFT v2 tokens found in your wallet yet.</p>
+          <button type="button" onClick={() => onNavigate("mint")} className="ugf-btn ugf-btn-sm">
+            Mint your first badge
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-7">
+          {nfts.map((nft, idx) => {
+            const style = CARD_COLORS[idx % CARD_COLORS.length];
+            return (
+              <article
+                key={nft.tokenId}
+                className="ugf-card"
+                style={{ background: style.bg, "--r": style.rot }}
+              >
+                <strong className="text-[28px] leading-tight">{nft.name}</strong>
+                <span className="text-sm font-semibold text-ink/75">
+                  {nft.rarity} · Token #{nft.tokenId}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onStartAuction(nft)}
+                  className="ugf-btn ugf-btn-dark ugf-btn-sm mt-auto"
+                >
+                  Start auction
+                </button>
+              </article>
+            );
+          })}
         </div>
       )}
-    </div>
+    </section>
   );
 }

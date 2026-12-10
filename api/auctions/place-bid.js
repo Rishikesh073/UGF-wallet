@@ -3,6 +3,7 @@ import {
   getActiveChain,
   verifyAuctionBidSignature,
   checkBidderSolvency,
+  ensureUserProfile,
 } from "../_lib/security.js";
 
 export default async function handler(req, res) {
@@ -77,11 +78,14 @@ export default async function handler(req, res) {
     const updatedEndsAt =
       timeRemaining < 120_000 ? new Date(Date.now() + 120_000).toISOString() : auction.ends_at;
 
+    const bidderLower = bid.bidder.toLowerCase();
+    await ensureUserProfile(supabase, bidderLower);
+
     const { data: bidRecord, error: bidErr } = await supabase
       .from("bids")
       .insert({
         auction_id: auctionId,
-        bidder: bid.bidder.toLowerCase(),
+        bidder: bidderLower,
         amount: numericDisplay,
         amount_raw: String(bid.amount),
         nonce: String(bid.nonce),
@@ -93,15 +97,28 @@ export default async function handler(req, res) {
 
     if (bidErr) throw bidErr;
 
+    const prevBidder = auction.current_bidder?.toLowerCase();
+
     await supabase
       .from("auctions")
       .update({
         current_bid: numericDisplay,
-        current_bidder: bid.bidder.toLowerCase(),
+        current_bidder: bidderLower,
         winning_bid_payload: { bid, signature },
         ends_at: updatedEndsAt,
       })
       .eq("id", auctionId);
+
+    if (prevBidder && prevBidder !== bidderLower) {
+      await supabase.from("notifications").insert([
+        {
+          recipient_wallet: prevBidder,
+          type: "OUTBID",
+          auction_id: auctionId,
+          message: `You were outbid on ${auction.nft_name}! New top bid: ${numericDisplay.toFixed(2)} USDC.`,
+        },
+      ]);
+    }
 
     return res.status(200).json({ success: true, bid: bidRecord, endsAt: updatedEndsAt });
   } catch (err) {

@@ -14,7 +14,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   const [bids, setBids] = useState([]);
   const [bidAmount, setBidAmount] = useState("");
   const [status, setStatus] = useState(null);
-  const [timeLeft, setTimeLeft] = useState("");
+  const [timeLeft, setTimeLeft] = useState("00:00");
   const [isExpired, setIsExpired] = useState(false);
 
   const loadBids = useCallback(async () => {
@@ -34,7 +34,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
     const tick = () => {
       const diff = new Date(auction.ends_at).getTime() - Date.now();
       if (diff <= 0) {
-        setTimeLeft("Ended");
+        setTimeLeft("00:00");
         setIsExpired(true);
       } else {
         const m = Math.floor(diff / 60000);
@@ -50,8 +50,8 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
 
   if (!auction) {
     return (
-      <div className="glass rounded-2xl border border-slate-800 p-8 text-center text-xs text-slate-400">
-        Select an escrowed auction from the list to inspect bids or settle atomically.
+      <div className="ugf-panel text-center py-10 text-ink/70">
+        Select an escrowed auction above to inspect bids or settle atomically.
       </div>
     );
   }
@@ -71,7 +71,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
     e.preventDefault();
     setStatus(null);
     if (Number(bidAmount) < Number(minNext)) {
-      setStatus({ type: "error", text: `Minimum bid is $${minNext} ${PAYMENT_TOKEN.symbol}` });
+      setStatus({ type: "error", text: `Enter at least ${minNext} ${PAYMENT_TOKEN.symbol}.` });
       return;
     }
     try {
@@ -79,10 +79,14 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
       pushLog(`Checking ${PAYMENT_TOKEN.symbol} balance & Escrow allowance + signing EIP-712 bid…`, "info", "EIP712");
       const res = await placeGaslessBid({ auction, amountUSD: bidAmount });
       if (onStepChange) onStepChange(3);
-      pushLog(`Gasless EIP-712 Bid verified & stored! Nonce: ${res.nonce}`, "success", "VERIFIED");
-      setStatus({ type: "success", text: `Signed & verified $${Number(bidAmount).toFixed(2)} ${PAYMENT_TOKEN.symbol} bid!` });
+      pushLog(`EIP-712 bid verified & stored! Nonce: ${res.nonce}`, "success", "VERIFIED");
+      setStatus({
+        type: "success",
+        text: `Signed & verified ${Number(bidAmount).toFixed(2)} ${PAYMENT_TOKEN.symbol} bid.`,
+      });
       setBidAmount("");
       loadBids();
+      if (onRefresh) onRefresh();
     } catch (err) {
       setStatus({ type: "error", text: err?.shortMessage || err?.message || "Bid failed" });
     }
@@ -92,10 +96,10 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
     setStatus(null);
     try {
       if (onStepChange) onStepChange(4);
-      pushLog(`Executing atomic AuctionEscrow.settleAuction() on-chain…`, "info", "ESCROW");
+      pushLog("Executing atomic AuctionEscrow.settleAuction() on-chain…", "info", "ESCROW");
       const hash = await settleEscrowAuction(auction);
       if (onStepChange) onStepChange(5);
-      pushLog(`Settled atomically! NFT & ${PAYMENT_TOKEN.symbol} swapped in tx ${hash.slice(0, 12)}…`, "success", "SETTLED");
+      pushLog(`Settled atomically! Tx: ${hash.slice(0, 12)}…`, "success", "SETTLED");
       setStatus({ type: "success", text: `Settled on-chain! Tx: ${hash.slice(0, 14)}…` });
     } catch (err) {
       setStatus({ type: "error", text: err?.shortMessage || err?.message || "Settlement failed" });
@@ -113,112 +117,109 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   };
 
   return (
-    <div className="glass rounded-2xl border border-purple-500/25 p-5 space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div>
-          <h3 className="text-base font-bold text-white">{auction.nft_name}</h3>
-          <p className="text-[11px] font-mono text-slate-400">
-            Token #{auction.token_id} · Escrow ID #{auction.onchain_auction_id || "—"} · Seller {auction.seller?.slice(0, 6)}…
-          </p>
-        </div>
-        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
-          {auction.settled ? "Settled" : isExpired ? "Ready to Settle" : `Live · ${timeLeft}`}
+    <div className="flex flex-wrap gap-7 items-start">
+      {/* Left: Dark Ink Countdown & Settlement Box */}
+      <div className="ugf-auction-box rise flex-1 basis-[340px] space-y-4">
+        <span className="text-sm font-bold uppercase tracking-wider text-aqua">
+          {auction.settled ? "Settled" : isExpired ? "Ready to settle" : "Closes in"}
         </span>
-      </div>
+        <div className="ugf-time">{auction.settled ? "DONE" : timeLeft}</div>
+        <p className="text-white/85 m-0">
+          Top bid:{" "}
+          <strong className="text-yellow">
+            {currentBid.toFixed(2)} {PAYMENT_TOKEN.symbol}
+          </strong>
+          {auction.current_bidder && (
+            <span className="block text-sm font-mono text-white/70 mt-1">
+              Leader: {auction.current_bidder.slice(0, 8)}…{auction.current_bidder.slice(-4)}
+            </span>
+          )}
+        </p>
+        <p className="text-sm text-white/75 m-0">A bid in the last 2 minutes extends the clock.</p>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <p className="text-[11px] text-slate-400">Highest Verified Bid</p>
-          <p className="text-lg font-mono font-bold text-emerald-400">
-            ${currentBid.toFixed(2)} {PAYMENT_TOKEN.symbol}
-          </p>
-        </div>
-        <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <p className="text-[11px] text-slate-400">Highest Bidder</p>
-          <p className="text-sm font-mono text-slate-200 mt-1">
-            {auction.current_bidder ? `${auction.current_bidder.slice(0, 8)}…${auction.current_bidder.slice(-4)}` : "No bids yet"}
-          </p>
-        </div>
-      </div>
-
-      {!auction.settled && (
-        <form onSubmit={handleBid} className="flex gap-2">
-          <input
-            type="number"
-            step="0.01"
-            min={minNext}
-            value={bidAmount}
-            onChange={(e) => setBidAmount(e.target.value)}
-            placeholder={`Min $${minNext} ${PAYMENT_TOKEN.symbol}`}
-            className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-          />
-          <button
-            type="submit"
-            disabled={!isConnected || isBusy || isExpired}
-            className="px-4 py-2.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white cursor-pointer disabled:opacity-40"
-          >
-            {isBusy ? "Signing…" : "Place Gasless Bid"}
+        {!auction.settled && auction.winning_bid_payload && (isSeller || isExpired) && (
+          <button type="button" onClick={handleSettle} disabled={isBusy} className="ugf-btn mt-2">
+            {isBusy ? "Settling…" : isSeller && !isExpired ? "Accept top bid & settle" : "Settle auction"}
           </button>
-        </form>
-      )}
+        )}
 
-      {!auction.settled && auction.winning_bid_payload && (isSeller || isExpired) && (
-        <button
-          onClick={handleSettle}
-          disabled={isBusy}
-          className="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer disabled:opacity-40"
-        >
-          {isSeller && !isExpired ? "Accept Top Bid & Settle Atomically" : "Settle Auction On-Chain"}
-        </button>
-      )}
-
-      {auction.settled && auction.settlement_tx_hash && (
-        <div className="rounded-xl bg-emerald-950/40 border border-emerald-500/30 p-3 flex items-center justify-between text-xs">
-          <span className="text-emerald-300 font-bold">✓ Settled Atomically via AuctionEscrow</span>
+        {auction.settled && auction.settlement_tx_hash && (
           <a
             href={`${EXPLORER_URL}/tx/${auction.settlement_tx_hash}`}
             target="_blank"
             rel="noreferrer"
-            className="text-blue-400 hover:underline font-mono"
+            className="ugf-btn ugf-btn-sm inline-flex mt-2"
           >
-            View Tx ↗
+            View settlement tx ↗
           </a>
-        </div>
-      )}
+        )}
+      </div>
 
-      {status && (
-        <div className={`p-3 rounded-xl text-xs ${status.type === "error" ? "bg-red-950/40 text-red-300" : "bg-emerald-950/40 text-emerald-300"}`}>
-          {status.text}
-        </div>
-      )}
+      {/* Right: White Bids Panel */}
+      <div className="ugf-panel rise flex-1 basis-[360px] space-y-4">
+        <h3 className="text-[28px] font-extrabold m-0">Bids</h3>
 
-      {/* Bid History */}
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Verified EIP-712 Bids ({bids.length})</p>
-        <div className="space-y-1.5 max-h-44 overflow-y-auto">
-          {bids.map((b, i) => {
-            const isMine = address && b.bidder?.toLowerCase() === address.toLowerCase();
-            return (
-              <div key={b.id || i} className="rounded-lg bg-slate-900/60 border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-mono text-slate-300">{b.bidder?.slice(0, 8)}…</span>
-                  <span className="ml-2 text-[10px] text-emerald-400 font-semibold">EIP-712 ✓</span>
+        {bids.length === 0 ? (
+          <p className="text-sm text-ink/65 m-0 py-2">
+            No verified bids yet. Minimum opening bid is {minNext} {PAYMENT_TOKEN.symbol}.
+          </p>
+        ) : (
+          <div>
+            {bids.map((b, i) => {
+              const isMine = address && b.bidder?.toLowerCase() === address.toLowerCase();
+              return (
+                <div key={b.id || i} className="ugf-row">
+                  <span className="font-mono text-sm">
+                    {isMine ? "You" : `${b.bidder?.slice(0, 6)}…${b.bidder?.slice(-4)}`}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <b>{Number(b.amount).toFixed(2)}</b>
+                    {isMine && !auction.settled && b.nonce && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelNonce(b.nonce)}
+                        className="ugf-btn ugf-btn-outline ugf-btn-sm"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-white">${Number(b.amount).toFixed(2)}</span>
-                  {isMine && !auction.settled && b.nonce && (
-                    <button
-                      onClick={() => handleCancelNonce(b.nonce)}
-                      className="text-[10px] px-2 py-0.5 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!auction.settled && (
+          <form onSubmit={handleBid} className="space-y-3 pt-2">
+            <label className="block text-sm font-semibold">
+              Your bid ({PAYMENT_TOKEN.symbol})
+              <input
+                type="number"
+                step="0.01"
+                min={minNext}
+                value={bidAmount}
+                onChange={(e) => setBidAmount(e.target.value)}
+                placeholder={`Min ${minNext}`}
+                className="mt-1"
+              />
+            </label>
+            <button type="submit" disabled={!isConnected || isBusy || isExpired} className="ugf-btn">
+              {!isConnected ? "Connect wallet to bid" : isBusy ? "Signing…" : "Sign bid"}
+            </button>
+          </form>
+        )}
+
+        {status && (
+          <p
+            role="status"
+            className={`rounded-2xl p-3 text-sm font-semibold m-0 ${
+              status.type === "error" ? "bg-pink" : "bg-aqua"
+            }`}
+          >
+            {status.text}
+          </p>
+        )}
       </div>
     </div>
   );

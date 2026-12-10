@@ -1,18 +1,34 @@
-export default function EngineLog({ step = 0, logs = [], labels = ["Simulate", "Approve", "Guard", "Execute", "Confirmed"] }) {
+import { useState } from "react";
+
+export default function EngineLog({
+  step = 0,
+  logs = [],
+  labels = ["Simulate", "Approve", "Guard", "Execute", "Confirmed"],
+}) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between mb-3">
+    <section className="ugf-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-white">Security & Execution Telemetry</h2>
-          <p className="text-[11px] text-slate-400">Pre-sign simulation, EIP-712 & on-chain receipts</p>
+          <h3 className="text-[22px] font-extrabold m-0">Execution &amp; Security Log</h3>
+          <p className="text-sm text-ink/70 m-0 mt-1">
+            Pre-sign simulation, EIP-712 signatures &amp; on-chain receipts ({logs.length}{" "}
+            {logs.length === 1 ? "entry" : "entries"})
+          </p>
         </div>
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">
-          LIVE
-        </span>
+        <button
+          type="button"
+          className="ugf-btn ugf-btn-outline ugf-btn-sm"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "Hide log" : "Show log"}
+        </button>
       </div>
 
       {/* Stepper */}
-      <div className="grid grid-cols-5 gap-1.5 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-5">
         {labels.map((label, idx) => {
           const num = idx + 1;
           const active = step === num;
@@ -20,12 +36,12 @@ export default function EngineLog({ step = 0, logs = [], labels = ["Simulate", "
           return (
             <div
               key={label}
-              className={`rounded-lg px-2 py-1.5 text-center border text-[10px] font-semibold transition ${
+              className={`rounded-2xl px-3 py-2 text-center text-xs font-extrabold transition ${
                 done
-                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+                  ? "bg-aqua text-ink"
                   : active
-                  ? "bg-blue-500/20 border-blue-500/40 text-blue-300"
-                  : "bg-slate-900/70 border-slate-800 text-slate-500"
+                  ? "bg-yellow text-ink"
+                  : "bg-surface-input text-ink/50"
               }`}
             >
               {label}
@@ -34,34 +50,35 @@ export default function EngineLog({ step = 0, logs = [], labels = ["Simulate", "
         })}
       </div>
 
-      {/* Logs */}
-      <div className="flex-1 rounded-xl bg-slate-950/80 border border-slate-800 p-3 overflow-y-auto space-y-2 min-h-[220px] max-h-[420px]">
-        {logs.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-slate-500 text-center px-4">
-            Start a mint, swap, or auction action to watch live pre-sign simulations and execution proofs.
-          </div>
-        ) : (
-          logs.map((entry, idx) => (
-            <div key={idx} className="log-entry text-xs font-mono leading-relaxed flex items-start gap-2">
-              <span className="text-[10px] text-slate-500 shrink-0 mt-0.5">{entry.time}</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 font-bold ${
-                  entry.type === "error"
-                    ? "bg-red-950 text-red-400"
-                    : entry.type === "warn"
-                    ? "bg-amber-950 text-amber-300"
-                    : entry.type === "success"
-                    ? "bg-emerald-950 text-emerald-400"
-                    : "bg-slate-800 text-blue-300"
-                }`}
-              >
-                {entry.tag || "LOG"}
-              </span>
-              <span className="text-slate-200 break-words">{entry.msg}</span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      {open && (
+        <div className="mt-5 rounded-2xl bg-surface-input p-4 space-y-2 max-h-[340px] overflow-y-auto">
+          {logs.length === 0 ? (
+            <p className="text-sm text-ink/60 text-center py-6 m-0">
+              Start an action above to inspect live pre-sign simulations and transaction receipts.
+            </p>
+          ) : (
+            logs.map((entry, idx) => (
+              <div key={idx} className="text-sm font-mono flex items-start gap-2.5 py-1 border-b border-ink/10 last:border-b-0">
+                <span className="text-xs text-ink/50 shrink-0 mt-0.5">{entry.time}</span>
+                <span
+                  className={`text-xs px-2 py-0.5 rounded-full shrink-0 font-extrabold ${
+                    entry.type === "error"
+                      ? "bg-pink text-ink"
+                      : entry.type === "warn"
+                      ? "bg-yellow text-ink"
+                      : entry.type === "success"
+                      ? "bg-aqua text-ink"
+                      : "bg-lavender text-ink"
+                  }`}
+                >
+                  {entry.tag || "LOG"}
+                </span>
+                <span className="text-ink break-words">{entry.msg}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </section>
   );
 }

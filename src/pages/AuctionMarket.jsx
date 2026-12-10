@@ -1,108 +1,401 @@
 import { useState, useEffect, useCallback } from "react";
-import { fetchAuctions } from "../lib/supabase.js";
+import { useAccount, usePublicClient } from "wagmi";
+import { formatUnits, isAddress } from "viem";
+import {
+  supabase,
+  fetchAuctions,
+  fetchUserProfiles,
+  fetchMyBidAuctionIds,
+} from "../lib/supabase.js";
+import { AUCTION_ESCROW_ADDRESS, AUCTION_ESCROW_ABI } from "../config/contracts.js";
+import { ACTIVE_CHAIN_ID } from "../config/networks.js";
+import { PAYMENT_TOKEN } from "../config/tokens.js";
+import { useAuctionEscrow } from "../hooks/useAuctionEscrow.js";
 import AuctionPanel from "../components/AuctionPanel.jsx";
 
-export default function AuctionMarket({ onNavigate, onStepChange, onLogsChange }) {
+export default function AuctionMarket({
+  draftToken,
+  focusAuctionId,
+  onClearDraftToken,
+  onNavigate,
+  onStepChange,
+  onLogsChange,
+}) {
+  const { address, isConnected } = useAccount();
+  const publicClient = usePublicClient({ chainId: ACTIVE_CHAIN_ID });
+  const myWallet = address?.toLowerCase() || null;
+
   const [auctions, setAuctions] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [filter, setFilter] = useState("active");
+  const [sellerNames, setSellerNames] = useState({});
+  const [myBidAuctionIds, setMyBidAuctionIds] = useState(new Set());
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState(focusAuctionId || null);
+  const [filter, setFilter] = useState("community");
+
+  // Create-auction form state
+  const [showCreateForm, setShowCreateForm] = useState(Boolean(draftToken));
+  const [tokenIdInput, setTokenIdInput] = useState(draftToken?.tokenId || "");
+  const [nftNameInput, setNftNameInput] = useState(draftToken?.name || "");
+  const [reservePrice, setReservePrice] = useState("1.00");
+  const [minIncrement, setMinIncrement] = useState("0.05");
+  const [durationMinutes, setDurationMinutes] = useState("30");
+  const [createError, setCreateError] = useState(null);
+
+  useEffect(() => {
+    if (draftToken) {
+      setShowCreateForm(true);
+      setTokenIdInput(draftToken.tokenId || "");
+      setNftNameInput(draftToken.name || `UGF Badge #${draftToken.tokenId}`);
+    }
+  }, [draftToken]);
+
+  useEffect(() => {
+    if (focusAuctionId) {
+      setSelectedId(focusAuctionId);
+      setFilter("community");
+    }
+  }, [focusAuctionId]);
+
+  // On-chain fallback if Supabase has no rows yet
+  const loadOnchainFallback = useCallback(async () => {
+    if (!publicClient || !isAddress(AUCTION_ESCROW_ADDRESS)) return [];
+    try {
+      const nextId = await publicClient.readContract({
+        address: AUCTION_ESCROW_ADDRESS,
+        abi: AUCTION_ESCROW_ABI,
+        functionName: "nextAuctionId",
+      });
+      const total = Math.min(20, Math.max(0, Number(nextId) - 1));
+      const items = [];
+      for (let i = total; i >= 1; i--) {
+        const a = await publicClient.readContract({
+          address: AUCTION_ESCROW_ADDRESS,
+          abi: AUCTION_ESCROW_ABI,
+          functionName: "auctions",
+          args: [BigInt(i)],
+        });
+        if (!a || a[8]) continue; // skip cancelled
+        const reserveNum = Number(formatUnits(a[4], PAYMENT_TOKEN.decimals));
+        const minIncNum = Number(formatUnits(a[5], PAYMENT_TOKEN.decimals));
+        items.push({
+          id: `onchain-${i}`,
+          onchain_auction_id: String(i),
+          seller: String(a[0]).toLowerCase(),
+          nft_contract: String(a[1]).toLowerCase(),
+          token_id: String(a[2]),
+          nft_name: `UGF Badge #${a[2]}`,
+          payment_token: String(a[3]).toLowerCase(),
+          start_price: reserveNum,
+          min_increment: minIncNum,
+          current_bid: reserveNum,
+          current_bidder: null,
+          ends_at: new Date(Number(a[6]) * 1000).toISOString(),
+          settled: Boolean(a[7]),
+        });
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  }, [publicClient]);
 
   const load = useCallback(async () => {
-    const data = await fetchAuctions();
-    setAuctions(data || []);
-    if (!selectedId && data?.length) {
-      const live = data.find((a) => !a.settled) || data[0];
-      setSelectedId(live.id);
+    try {
+      let data = await fetchAuctions();
+      if (!data || data.length === 0) {
+        data = await loadOnchainFallback();
+      }
+      setAuctions(data || []);
+
+      const sellers = (data || []).map((a) => a.seller);
+      const [profiles, bidSet] = await Promise.all([
+        fetchUserProfiles(sellers),
+        myWallet ? fetchMyBidAuctionIds(myWallet) : Promise.resolve(new Set()),
+      ]);
+      setSellerNames(profiles);
+      setMyBidAuctionIds(bidSet);
+
+      if (!selectedId && data?.length) {
+        const live = data.find((a) => !a.settled) || data[0];
+        setSelectedId(live.id);
+      }
+    } finally {
+      setLoading(false);
     }
-  }, [selectedId]);
+  }, [selectedId, myWallet, loadOnchainFallback]);
+
+  const { createEscrowAuction, isBusy } = useAuctionEscrow({
+    onSuccess: () => {
+      setShowCreateForm(false);
+      if (onClearDraftToken) onClearDraftToken();
+      load();
+    },
+  });
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 5000);
+    const iv = setInterval(load, 8000);
     return () => clearInterval(iv);
   }, [load]);
 
+  // Supabase Realtime sync for live community auctions
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase
+      .channel("ugf-auctions-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "auctions" }, () => {
+        load();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
+
+  const handleCreateAuction = async (e) => {
+    e.preventDefault();
+    setCreateError(null);
+    if (!tokenIdInput.trim()) {
+      setCreateError("Enter a Token ID or select one from My NFTs.");
+      return;
+    }
+    try {
+      if (onStepChange) onStepChange(1);
+      await createEscrowAuction({
+        tokenId: tokenIdInput.trim(),
+        nftName: nftNameInput.trim() || `UGF Badge #${tokenIdInput.trim()}`,
+        reserveUSD: reservePrice,
+        minIncrementUSD: Number(minIncrement),
+        durationMinutes: Number(durationMinutes),
+      });
+      if (onStepChange) onStepChange(5);
+    } catch (err) {
+      setCreateError(err?.shortMessage || err?.message || "Failed to create escrow auction");
+    }
+  };
+
   const filtered = auctions.filter((a) => {
-    if (filter === "active") return !a.settled;
+    if (filter === "community") return !a.settled;
+    if (filter === "mine") return myWallet && a.seller?.toLowerCase() === myWallet;
+    if (filter === "bids") return myWallet && myBidAuctionIds.has(a.id);
     if (filter === "settled") return a.settled;
     return true;
   });
 
   const selectedAuction = auctions.find((a) => a.id === selectedId) || filtered[0] || null;
 
+  const formatSeller = (seller) => {
+    if (!seller) return "Unknown";
+    const lower = seller.toLowerCase();
+    if (myWallet && lower === myWallet) return "You";
+    if (sellerNames[lower]) return `@${sellerNames[lower]}`;
+    return `${seller.slice(0, 6)}…${seller.slice(-4)}`;
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-7">
+      <div className="rise flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-white">Atomic Escrow Auction Market</h2>
-          <p className="text-xs text-slate-400">
-            Off-chain EIP-712 bids verified against on-chain balances &amp; allowances · Atomic NFT ↔ Token settlement.
-          </p>
+          <h2 className="text-[clamp(34px,5vw,56px)] font-extrabold leading-none tracking-[-0.02em] m-0">
+            Auctions
+            <small className="block text-lg font-normal tracking-normal mt-2.5 text-ink/75">
+              {selectedAuction
+                ? `${selectedAuction.nft_name} · Seller ${formatSeller(selectedAuction.seller)} · Escrow #${selectedAuction.onchain_auction_id || "—"}`
+                : "Browse live community auctions and bid with USDC—no NFT ownership required."}
+            </small>
+          </h2>
         </div>
-        <button
-          onClick={() => onNavigate("my-nfts")}
-          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 border border-purple-500/35 cursor-pointer"
-        >
-          + Sell My NFT
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((v) => !v)}
+            className="ugf-btn ugf-btn-sm"
+          >
+            {showCreateForm ? "Close form" : "Create auction"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate("my-nfts")}
+            className="ugf-btn ugf-btn-outline ugf-btn-sm"
+          >
+            Pick from My NFTs
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 space-y-3">
-          <div className="flex gap-1 bg-slate-900/70 p-1 rounded-xl border border-slate-800">
-            {["active", "all", "settled"].map((f) => (
+      {/* Create-Auction Form */}
+      {showCreateForm && (
+        <form onSubmit={handleCreateAuction} className="ugf-panel space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[24px] font-extrabold m-0">
+              {draftToken ? `List ${draftToken.name} in Escrow` : "Create Escrow Auction"}
+            </h3>
+            {draftToken && (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-                  filter === f ? "bg-purple-500/20 text-purple-300 border border-purple-500/30" : "text-slate-400"
-                }`}
+                type="button"
+                onClick={() => {
+                  if (onClearDraftToken) onClearDraftToken();
+                  setTokenIdInput("");
+                  setNftNameInput("");
+                }}
+                className="ugf-btn ugf-btn-outline ugf-btn-sm"
               >
-                {f}
+                Clear token
               </button>
-            ))}
-          </div>
-
-          <div className="space-y-2 max-h-[420px] overflow-y-auto">
-            {filtered.length === 0 ? (
-              <div className="glass rounded-xl border border-slate-800 p-6 text-center text-xs text-slate-500">
-                No {filter} auctions yet. Mint an NFT and list it in Escrow to begin.
-              </div>
-            ) : (
-              filtered.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => setSelectedId(a.id)}
-                  className={`w-full text-left rounded-xl p-3 border transition cursor-pointer ${
-                    selectedAuction?.id === a.id
-                      ? "bg-purple-950/35 border-purple-500/50"
-                      : "bg-slate-900/60 border-slate-800 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-white">{a.nft_name}</span>
-                    <span className="text-xs font-mono font-bold text-emerald-400">
-                      ${Number(a.current_bid || a.start_price).toFixed(2)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] font-mono text-slate-400 mt-1">
-                    Token #{a.token_id} · {a.settled ? "Settled" : "Escrowed"}
-                  </p>
-                </button>
-              ))
             )}
           </div>
-        </div>
 
-        <div className="lg:col-span-7">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <label className="text-sm font-semibold block">
+              Token ID
+              <input
+                type="number"
+                min="1"
+                value={tokenIdInput}
+                onChange={(e) => setTokenIdInput(e.target.value)}
+                placeholder="e.g. 1"
+                className="mt-1"
+              />
+            </label>
+            <label className="text-sm font-semibold block">
+              Reserve Price ({PAYMENT_TOKEN.symbol})
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={reservePrice}
+                onChange={(e) => setReservePrice(e.target.value)}
+                className="mt-1"
+              />
+            </label>
+            <label className="text-sm font-semibold block">
+              Min Increment ({PAYMENT_TOKEN.symbol})
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={minIncrement}
+                onChange={(e) => setMinIncrement(e.target.value)}
+                className="mt-1"
+              />
+            </label>
+            <label className="text-sm font-semibold block">
+              Duration (minutes)
+              <input
+                type="number"
+                min="1"
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(e.target.value)}
+                className="mt-1"
+              />
+            </label>
+          </div>
+
+          {createError && (
+            <div role="alert" className="rounded-2xl bg-pink p-3 text-sm font-semibold">
+              {createError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!isConnected || isBusy}
+            className="ugf-btn ugf-btn-dark"
+          >
+            {!isConnected
+              ? "Connect wallet to list"
+              : isBusy
+              ? "Approving & locking NFT in escrow…"
+              : "Approve & Start Escrow Auction"}
+          </button>
+        </form>
+      )}
+
+      {/* Customer-Wise Segregation Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: "community", label: "Community Live" },
+          { id: "mine", label: "My Listings" },
+          { id: "bids", label: "My Bids" },
+          { id: "settled", label: "Settled" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id)}
+            className={`ugf-btn ugf-btn-sm ${
+              filter === tab.id ? "ugf-btn-dark" : "ugf-btn-outline"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {loading && auctions.length === 0 ? (
+        <div className="ugf-panel text-center py-10 text-ink/70">Loading auctions…</div>
+      ) : filtered.length === 0 ? (
+        <div className="ugf-panel text-center py-10 space-y-3">
+          <p className="text-base text-ink/75 m-0">
+            {filter === "mine"
+              ? "You haven’t listed any NFTs for auction yet."
+              : filter === "bids"
+              ? "You haven’t placed any bids yet."
+              : "No auctions in this view yet."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-3">
+            {filtered.map((a) => {
+              const selected = selectedAuction?.id === a.id;
+              const isLeading =
+                myWallet && a.current_bidder?.toLowerCase() === myWallet;
+              const wasOutbid =
+                myWallet && myBidAuctionIds.has(a.id) && !isLeading && !a.settled;
+
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setSelectedId(a.id)}
+                  className={`rounded-2xl px-4 py-3 text-left transition cursor-pointer border-2 ${
+                    selected
+                      ? "bg-yellow border-ink font-extrabold"
+                      : "bg-white border-ink/15 hover:border-ink/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold">{a.nft_name}</span>
+                    {isLeading && (
+                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-aqua text-ink">
+                        Leading
+                      </span>
+                    )}
+                    {wasOutbid && (
+                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-pink text-ink">
+                        Outbid
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs font-mono text-ink/75 mt-1">
+                    By {formatSeller(a.seller)} · {Number(a.current_bid || a.start_price).toFixed(2)}{" "}
+                    {PAYMENT_TOKEN.symbol} · {a.settled ? "Settled" : "Live"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
           <AuctionPanel
             auction={selectedAuction}
             onRefresh={load}
             onLogsChange={onLogsChange}
             onStepChange={onStepChange}
           />
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </section>
   );
 }

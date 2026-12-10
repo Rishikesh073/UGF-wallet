@@ -1,4 +1,4 @@
-import { getServerSupabase } from "../_lib/security.js";
+import { getServerSupabase, ensureUserProfile } from "../_lib/security.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -29,9 +29,12 @@ export default async function handler(req, res) {
   }
 
   try {
+    const sellerLower = seller.toLowerCase();
+    const sellerProfile = await ensureUserProfile(supabase, sellerLower);
+
     const record = {
       onchain_auction_id: String(onchainAuctionId || "0"),
-      seller: seller.toLowerCase(),
+      seller: sellerLower,
       nft_contract: nftContract.toLowerCase(),
       token_id: String(tokenId),
       nft_name: nftName || `Badge #${tokenId}`,
@@ -49,6 +52,16 @@ export default async function handler(req, res) {
 
     const { data, error } = await supabase.from("auctions").insert([record]).select().single();
     if (error) throw error;
+
+    const sellerLabel = sellerProfile?.display_name || `${sellerLower.slice(0, 6)}…${sellerLower.slice(-4)}`;
+    await supabase.from("notifications").insert([
+      {
+        recipient_wallet: null,
+        type: "NEW_AUCTION",
+        auction_id: data.id,
+        message: `New auction live: ${data.nft_name} by ${sellerLabel} (Reserve ${data.start_price.toFixed(2)} USDC)`,
+      },
+    ]);
 
     return res.status(200).json({ success: true, auction: data });
   } catch (err) {

@@ -32,11 +32,11 @@ export const TOKENS = IS_MAINNET
       {
         id: "usd-coin",
         symbol: "USDC",
-        name: "USD Coin (Staging)",
+        name: "USD Coin (Base Sepolia)",
         decimals: 6,
-        address: import.meta.env.VITE_PAYMENT_TOKEN_ADDRESS || "0x27DC1C167AeF232bb1e21073304B526726a8727e",
+        address: import.meta.env.VITE_PAYMENT_TOKEN_ADDRESS || "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
         isStable: true,
-        hasFaucet: true,
+        hasFaucet: false,
         color: "from-blue-500 to-cyan-400",
       },
       {

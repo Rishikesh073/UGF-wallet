@@ -1,0 +1,166 @@
+================================================================================
+UGF WALLET v2 — COMPLETE ARCHITECTURE & ONBOARDING GUIDE
+Workspace Path: d:\UGF-wallet-v2\
+Networks: Base Sepolia (84532, testnet) & Base Mainnet (8453, mainnet)
+================================================================================
+
+1. OVERVIEW & SECURITY HARDENING OVER v1 (d:\hea)
+--------------------------------------------------------------------------------
+UGF Wallet v2 (`ugf-wallet-v2` in d:\UGF-wallet-v2\package.json) is a clean,
+security-hardened rebuild of the Universal Gas Framework super-app. Every
+prototype shortcut from v1 was replaced with production patterns:
+- Zero client-side secrets: No `VITE_RELAYER_PRIVATE_KEY`; server secrets
+  (`SUPABASE_SERVICE_ROLE_KEY`, `RELAYER_PRIVATE_KEY`, `ZEROX_API_KEY`,
+  `COINBASE_ONRAMP_API_SECRET`) live strictly in `/api/*` serverless routes.
+- Real on-chain swaps: `TokenSwapRouter.sol` AMM on Base Sepolia and server-
+  proxied 0x Swap API v2 (`/api/swap/quote`) on Base Mainnet.
+- Real tiered NFTs: `BadgeNFTv2.sol` with 4 tiers, supply caps, `Pausable`,
+  `ERC721Enumerable`, `ERC2981` royalties, and exact-amount ERC-20 settlement.
+- Trustless atomic escrow auctions: `AuctionEscrow.sol` holds the NFT in
+  escrow, verifies EIP-712 bids + deadlines + nonces on-chain, supports bidder
+  nonce cancellation (`invalidateNonce` / `bumpMinValidNonce`), and settles
+  Delivery-vs-Payment atomically.
+- Strict API verification: `/api/auctions/place-bid` verifies EIP-712
+  signatures without silent catches AND checks on-chain balance + allowance
+  solvency; `/api/auctions/settle` verifies the on-chain transaction receipt.
+
+
+2. TECH STACK & PACKAGE SCRIPTS
+--------------------------------------------------------------------------------
+Root (`d:\UGF-wallet-v2\package.json`):
+- React 19.2.6, Vite 8.0.12, Tailwind CSS v4.3.0
+- Wagmi ^3.6.15, Viem ^2.49.3, @tanstack/react-query ^5.100.10, Ethers ^6.16.0
+- @coinbase/wallet-sdk ^4.3.7, @walletconnect/ethereum-provider ^2.23.9
+- @tychilabs/ugf-testnet-js ^0.1.3, @tychilabs/react-ugf ^2.0.0
+- @supabase/supabase-js ^2.115.0
+- Scripts: `dev`, `build`, `lint`, `preview`, `contracts:compile`, `contracts:test`
+
+Contracts (`d:\UGF-wallet-v2\contracts\package.json`):
+- Hardhat ^2.22.0, @nomicfoundation/hardhat-toolbox ^5.0.0, @openzeppelin/contracts ^5.0.0
+- Scripts: `compile`, `test`, `deploy:local`, `deploy:sepolia`, `deploy:mainnet`, `verify:sepolia`
+
+
+3. COMPLETE FOLDER & FILE STRUCTURE (d:\UGF-wallet-v2\)
+--------------------------------------------------------------------------------
+d:\UGF-wallet-v2\
+├── .env / .env.example                # Network mode, contract addresses, server secrets
+├── .gitignore
+├── index.html
+├── package.json
+├── vite.config.js
+├── eslint.config.js
+├── README.md                          # Overview & quick start
+├── ARCHITECTURE_COMPLETE.txt          # This complete architecture guide
+│
+├── api\                               # Vercel Serverless Functions (Node/ESM)
+│   ├── _lib\security.js               # Service-role Supabase, viem RPC, EIP-712 & solvency helpers
+│   ├── auctions\
+│   │   ├── [id].js                    # GET auction record & bid history
+│   │   ├── create.js                  # POST record auction metadata
+│   │   ├── place-bid.js               # POST strict EIP-712 + solvency check + 2m anti-sniping
+│   │   └── settle.js                  # POST verify on-chain settlement txHash receipt
+│   ├── onramp\session.js              # POST build Coinbase Onramp or Transak URL
+│   └── swap\quote.js                  # GET 0x Swap API v2 proxy (Base Mainnet 8453 only)
+│
+├── contracts\                         # Hardhat Smart Contracts Workspace
+│   ├── .env / .env.example            # DEPLOYER_PRIVATE_KEY, BASESCAN_API_KEY, RPC URLs
+│   ├── hardhat.config.js
+│   ├── package.json
+│   ├── contracts\
+│   │   ├── AuctionEscrow.sol          # EIP-712 ("UGF Auction Escrow" v2) atomic escrow
+│   │   ├── BadgeNFTv2.sol             # Tiered ERC-721 + Enumerable + ERC-2981 + Pausable
+│   │   ├── StagingToken.sol           # ERC-20 + ERC20Permit + 1h faucet cooldown
+│   │   └── TokenSwapRouter.sol        # Constant-product AMM (0.30% fee, multi-hop)
+│   ├── scripts\deploy.js              # Deploys contracts & seeds liquidity/config
+│   └── test\UGFWalletV2.test.js       # Hardhat unit/integration tests
+│
+└── src\
+    ├── main.jsx                       # WagmiProvider + QueryClientProvider
+    ├── App.jsx                        # 5-tab UI shell (wallet, mint, swap, my-nfts, auction)
+    ├── index.css
+    ├── components\
+    │   ├── AuctionPanel.jsx           # Auction UI
+    │   ├── EngineLog.jsx              # Step progress + timestamped execution logs
+    │   ├── LeftPanel.jsx              # Traditional Web3 gas friction comparison
+    │   ├── OnRampModal.jsx            # Fiat on-ramp modal (calls /api/onramp/session)
+    │   ├── RightPanel.jsx             # BadgeNFTv2 tier selector & mint panel
+    │   ├── SwapPanel.jsx              # Token A -> B swap UI + slippage settings
+    │   ├── WalletConnect.jsx          # Wallet connection & chain switcher
+    │   └── WalletDashboard.jsx        # Portfolio balances, USD totals, Allowance Revoker
+    ├── config\
+    │   ├── contracts.js               # Addresses & ABIs (ERC20, BadgeNFTv2, SwapRouter, AuctionEscrow)
+    │   ├── networks.js                # VITE_NETWORK_ENV switcher (Base Sepolia 84532 / Base 8453)
+    │   ├── nftCatalog.js              # Tier metadata
+    │   ├── tokens.js                  # TOKENS & PAYMENT_TOKEN definitions
+    │   └── wagmi.js                   # Wagmi config
+    ├── hooks\
+    │   ├── useAuctionEscrow.js        # Approve NFT -> createAuction -> EIP-712 bid -> settle
+    │   ├── useRealWallet.js           # Multicall balances & allowances, CoinGecko prices, revoke
+    │   ├── useTokenSwap.js            # TokenSwapRouter (testnet) / 0x API (mainnet) swap flow
+    │   └── useUGFMint.js              # Balance/allowance guard + UGF gasless or direct mint
+    ├── lib\supabase.js                # Public Supabase client + localStorage fallbacks
+    ├── pages\
+    │   ├── AuctionMarket.jsx          # Active/settled auctions, bidding, settlement UI
+    │   └── MyNFTs.jsx                 # Owned BadgeNFTv2 gallery + list to AuctionEscrow
+    └── utils\
+        ├── logger.js                  # Structured EngineLog helper
+        └── walletClientToSigner.js    # Wagmi WalletClient -> Ethers v6 Signer
+
+
+4. SMART CONTRACTS IN DETAIL (contracts/contracts/)
+--------------------------------------------------------------------------------
+4.1 BadgeNFTv2.sol (Solidity ^0.8.24)
+- Inherits: ERC721, ERC721Enumerable, ERC2981, Ownable, Pausable, ReentrancyGuard.
+- Default tiers configured in constructor (6-decimal payment token units):
+  - Tier 0: "Hacker Pass"    | Common    | 80,000    (0.08) | unlimited
+  - Tier 1: "Builder Badge"  | Uncommon  | 250,000   (0.25) | maxSupply 5,000
+  - Tier 2: "Pioneer Token"  | Rare      | 1,000,000 (1.00) | maxSupply 1,000
+  - Tier 3: "Legend Edition" | Legendary | 5,000,000 (5.00) | maxSupply 250
+- `mintBadge(uint8 tierId)`: checks `active` and `maxSupply`, transfers
+  `tier.mintFee` via `paymentToken.safeTransferFrom(msg.sender, treasury, mintFee)`,
+  mints ERC-721, emits `BadgeMinted(minter, tokenId, tierId, feePaid)`.
+- `tokenURI(tokenId)`: on-chain base64 JSON metadata + Dicebear SVG image.
+
+4.2 TokenSwapRouter.sol (Solidity ^0.8.24)
+- Constant-product AMM (`x * y = k`) with `SWAP_FEE_BPS = 30` (0.30%) and
+  `FEE_DENOMINATOR = 10000`.
+- `addLiquidity(tokenA, tokenB, amountA, amountB)`: creates pool if new,
+  transfers sorted `token0`/`token1`, updates reserves.
+- `getAmountOut(tokenIn, tokenOut, amountIn)` & `getAmountsOut(amountIn, path)`.
+- Supports single-hop and multi-hop swaps with `amountOutMin` slippage guard
+  and `deadline` expiration check.
+
+4.3 AuctionEscrow.sol (Solidity ^0.8.24)
+- Inherits: EIP712("UGF Auction Escrow", "2"), Ownable, Pausable,
+  ReentrancyGuard, IERC721Receiver.
+- `MAX_PROTOCOL_FEE_BPS = 1000` (10%), `MAX_COMBINED_FEE_BPS = 5000` (50%).
+- `BID_TYPEHASH`:
+  `Bid(uint256 auctionId,address bidder,address paymentToken,uint256 amount,uint256 nonce,uint256 deadline)`
+- `createAuction(nftContract, tokenId, paymentToken, reservePrice, minIncrement, durationSeconds)`:
+  validates `reservePrice > 0`, `60s <= duration <= 30 days`, transfers NFT
+  into escrow, emits `AuctionCreated`.
+- Supports nonce invalidation (`usedNonces[bidder][nonce]`, `minValidNonce[bidder]`).
+- Settles Delivery-vs-Payment atomically (NFT to winner, ERC-20 split between
+  seller, protocol `feeRecipient`, and ERC-2981 royalty receiver).
+
+4.4 StagingToken.sol (Solidity ^0.8.24)
+- ERC-20 + ERC20Permit + Ownable with `FAUCET_COOLDOWN = 1 hours` per address.
+
+
+5. NETWORK SWITCHING & API SECURITY (src/config/networks.js & api/_lib/security.js)
+--------------------------------------------------------------------------------
+- `VITE_NETWORK_ENV`: `"testnet"` -> Base Sepolia (`84532`), `"mainnet"` -> Base (`8453`).
+- `api/_lib/security.js`:
+  - `getServerSupabase()`: uses `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`.
+  - `verifyAuctionBidSignature()`: strict `viem.verifyTypedData` against
+    domain `{ name: "UGF Auction Escrow", version: "2", chainId, verifyingContract }`.
+  - `checkBidderSolvency()`: multicall-style parallel `balanceOf` and `allowance`
+    reads on-chain against `AuctionEscrow` before accepting any off-chain bid.
+- `api/auctions/settle.js`: requires `txHash` and verifies
+  `client.getTransactionReceipt({ hash: txHash }).status === "success"` before
+  marking an auction settled in Supabase.
+- `api/swap/quote.js`: only active when `chainId === 8453` (mainnet); proxies
+  `https://api.0x.org/swap/allowance-holder/quote` with `ZEROX_API_KEY`.
+- `api/onramp/session.js`: builds Coinbase Onramp or Transak funding URLs for
+  the connected user EOA.
+================================================================================
