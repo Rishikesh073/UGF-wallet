@@ -1,0 +1,135 @@
+UGF WALLET V2 - HOW TO INSTALL AND RUN
+=======================================
+
+This project contains a React/Vite frontend, Vercel-style API routes, and
+Hardhat smart contracts. It is a Node.js project; do not use pip to install
+the dependencies.
+
+
+1. REQUIREMENTS
+---------------
+
+- Git
+- Node.js 20 or newer
+- npm 10 or newer
+- A browser wallet such as MetaMask for blockchain features
+
+Check the installed versions:
+
+    node --version
+    npm --version
+
+
+2. GET THE PROJECT
+------------------
+
+    git clone https://github.com/Rishikesh073/UGF-wallet.git
+    cd UGF-wallet
+
+
+3. INSTALL DEPENDENCIES
+-----------------------
+
+Install the frontend and API dependencies from the project root:
+
+    npm install
+
+Install the smart-contract dependencies:
+
+    cd contracts
+    npm install
+    cd ..
+
+Both package-lock.json files are committed, so npm will use the locked
+dependency versions where possible.
+
+
+4. CONFIGURE ENVIRONMENT VARIABLES
+----------------------------------
+
+Copy the root environment template and edit it:
+
+    Copy-Item .env.example .env
+
+At minimum, configure the public VITE_* values needed by the selected network:
+
+- VITE_NETWORK_ENV: testnet or mainnet
+- VITE_WALLETCONNECT_PROJECT_ID
+- Contract addresses for the selected network
+- VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, if Supabase is used
+
+Server-only values such as SUPABASE_SERVICE_ROLE_KEY, AUTH_SECRET,
+RELAYER_PRIVATE_KEY, ZEROX_API_KEY, and COINBASE_ONRAMP_API_SECRET must never
+be prefixed with VITE_ and must never be committed to Git.
+
+For contract deployment, create contracts/.env and configure the deployer
+private key, RPC URLs, and (optionally) the BaseScan API key. Keep this file
+private as well.
+
+
+5. RUN THE FRONTEND
+-------------------
+
+From the project root:
+
+    npm run dev
+
+Open the local URL printed by Vite, normally:
+
+    http://localhost:5173
+
+The frontend is configured for Base Sepolia by default. Connect a wallet on
+the selected network and make sure the deployed contract addresses in .env
+match that network.
+
+
+6. CHECK THE PROJECT
+--------------------
+
+From the project root:
+
+    npm run lint
+    npm run build
+    npm run contracts:compile
+    npm run contracts:test
+
+
+7. LOCAL CONTRACT DEVELOPMENT
+-----------------------------
+
+Compile and test the contracts:
+
+    cd contracts
+    npm run compile
+    npm test
+
+Deploy to a local Hardhat network:
+
+    npm run deploy:local
+
+Deploy to Base Sepolia after configuring contracts/.env:
+
+    npm run deploy:sepolia
+
+Deploying to Base Mainnet is available through npm run deploy:mainnet. Review
+all contract addresses, keys, fees, and network settings before using it.
+
+
+8. API ROUTES AND DEPLOYMENT
+----------------------------
+
+The api/ directory contains serverless routes for authentication, auctions,
+swaps, and on-ramp sessions. These routes require their server-only
+environment variables and should be deployed with a compatible serverless
+host, such as Vercel. A plain Vite preview serves the frontend build but does
+not by itself provide the serverless API routes.
+
+
+9. SECURITY NOTES
+-----------------
+
+- Never commit .env or contracts/.env.
+- Never expose private keys or Supabase service-role keys in VITE_* variables.
+- Use Base Sepolia for testing and fund the wallet with testnet assets.
+- Verify deployed contract addresses before interacting with a network.
+
