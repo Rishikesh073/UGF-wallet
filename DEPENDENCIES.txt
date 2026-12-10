@@ -1,0 +1,15 @@
+# UGF Wallet v2 — Dependency & Setup Requirements
+#
+# This is a Node.js / React / Vite / Hardhat project, not a Python project.
+# Vercel installs the frontend dependencies from package.json automatically.
+# For a local setup run:
+#   npm install
+#   cd contracts && npm install
+#
+# System prerequisites:
+# - Node.js >= 20.x
+# - npm >= 10.x
+# - Git
+#
+# Frontend and API dependencies are declared in package.json.
+# Smart-contract dependencies are declared in contracts/package.json.
