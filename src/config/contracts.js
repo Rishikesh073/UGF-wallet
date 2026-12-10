@@ -1,7 +1,9 @@
 import { parseAbi } from "viem";
+import { IS_MAINNET } from "./networks.js";
 
 export const PAYMENT_TOKEN_ADDRESS =
-  import.meta.env.VITE_PAYMENT_TOKEN_ADDRESS || "0x27DC1C167AeF232bb1e21073304B526726a8727e";
+  import.meta.env.VITE_PAYMENT_TOKEN_ADDRESS ||
+  (IS_MAINNET ? "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" : "0x036CbD53842c5426634e7929541eC2318f3dCF7e");
 export const BADGE_NFT_ADDRESS = import.meta.env.VITE_BADGE_NFT_ADDRESS || "";
 export const SWAP_ROUTER_ADDRESS = import.meta.env.VITE_SWAP_ROUTER_ADDRESS || "";
 export const AUCTION_ESCROW_ADDRESS = import.meta.env.VITE_AUCTION_ESCROW_ADDRESS || "";
