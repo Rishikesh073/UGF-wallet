@@ -25,11 +25,15 @@ function saveLocalAuctions(list) {
 }
 
 export async function fetchAuctions() {
+  const local = getLocalAuctions();
   if (supabase) {
     const { data, error } = await supabase.from("auctions").select("*").order("created_at", { ascending: false });
-    if (!error && data) return data;
+    if (!error && data) {
+      const serverIds = new Set(data.map((auction) => auction.onchain_auction_id));
+      return [...data, ...local.filter((auction) => !serverIds.has(auction.onchain_auction_id))];
+    }
   }
-  return getLocalAuctions();
+  return local;
 }
 
 export async function fetchAuctionBids(auctionId) {

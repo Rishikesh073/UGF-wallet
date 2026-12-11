@@ -101,13 +101,20 @@ export default function AuctionMarket({
 
   const load = useCallback(async () => {
     try {
-      let data = await fetchAuctions();
-      if (!data || data.length === 0) {
-        data = await loadOnchainFallback();
+      const indexed = (await fetchAuctions()) || [];
+      const onchain = await loadOnchainFallback();
+      const indexedIds = new Set(indexed.map((auction) => String(auction.onchain_auction_id)));
+      const data = [
+        ...indexed,
+        ...onchain.filter((auction) => !indexedIds.has(String(auction.onchain_auction_id))),
+      ];
+      if (data.length === 0) {
+        setAuctions([]);
+      } else {
+        setAuctions(data);
       }
-      setAuctions(data || []);
 
-      const sellers = (data || []).map((a) => a.seller);
+      const sellers = data.map((a) => a.seller);
       const [profiles, bidSet] = await Promise.all([
         fetchUserProfiles(sellers),
         myWallet ? fetchMyBidAuctionIds(myWallet) : Promise.resolve(new Set()),
@@ -115,7 +122,7 @@ export default function AuctionMarket({
       setSellerNames(profiles);
       setMyBidAuctionIds(bidSet);
 
-      if (!selectedId && data?.length) {
+      if (!selectedId && data.length) {
         const live = data.find((a) => !a.settled) || data[0];
         setSelectedId(live.id);
       }

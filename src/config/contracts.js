@@ -103,6 +103,30 @@ export const SWAP_ROUTER_ABI = parseAbi([
 
 export const AUCTION_ESCROW_ABI = [
   {
+    name: "nextAuctionId",
+    type: "function",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    name: "auctions",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "", type: "uint256" }],
+    outputs: [
+      { name: "seller", type: "address" },
+      { name: "nftContract", type: "address" },
+      { name: "tokenId", type: "uint256" },
+      { name: "paymentToken", type: "address" },
+      { name: "reservePrice", type: "uint256" },
+      { name: "minIncrement", type: "uint256" },
+      { name: "endTime", type: "uint256" },
+      { name: "settled", type: "bool" },
+      { name: "cancelled", type: "bool" },
+    ],
+  },
+  {
     name: "createAuction",
     type: "function",
     stateMutability: "nonpayable",
