@@ -107,9 +107,24 @@ export async function fetchMyBidAuctionIds(wallet, auctions = []) {
 
   if (supabase) {
     const { data } = await supabase.from("bids").select("auction_id").eq("bidder", bidder);
+    const bidAuctionIds = [...new Set((data || []).map((bid) => String(bid.auction_id)))];
+    let serverAuctions = [];
+    if (bidAuctionIds.length) {
+      const { data: rows } = await supabase
+        .from("auctions")
+        .select("id, onchain_auction_id")
+        .in("id", bidAuctionIds);
+      serverAuctions = rows || [];
+    }
     for (const bid of data || []) {
       ids.add(String(bid.auction_id));
-      const match = auctions.find((a) => String(a.id) === String(bid.auction_id));
+      const serverAuction = serverAuctions.find((a) => String(a.id) === String(bid.auction_id));
+      const match = auctions.find(
+        (a) =>
+          String(a.id) === String(bid.auction_id) ||
+          String(a.onchain_auction_id) === String(serverAuction?.onchain_auction_id)
+      );
+      if (serverAuction?.onchain_auction_id != null) ids.add(String(serverAuction.onchain_auction_id));
       if (match) {
         ids.add(String(match.id));
         if (match.onchain_auction_id != null) ids.add(String(match.onchain_auction_id));

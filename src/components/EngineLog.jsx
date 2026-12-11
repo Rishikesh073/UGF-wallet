@@ -6,6 +6,8 @@ export default function EngineLog({
   labels = ["Simulate", "Approve", "Guard", "Execute", "Confirmed"],
 }) {
   const [open, setOpen] = useState(false);
+  const confirmed = step === 5 || logs.some((entry) => ["VERIFIED", "SETTLED"].includes(entry.tag));
+  const displayStep = confirmed ? 5 : step;
 
   return (
     <section className="ugf-panel">
@@ -31,8 +33,8 @@ export default function EngineLog({
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-5">
         {labels.map((label, idx) => {
           const num = idx + 1;
-          const active = step === num;
-          const done = step > num || step === 5;
+          const active = displayStep === num;
+          const done = displayStep > num || displayStep === 5;
           return (
             <div
               key={label}
