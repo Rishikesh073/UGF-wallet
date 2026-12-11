@@ -188,7 +188,11 @@ export default function AuctionMarket({
   };
 
   const filtered = auctions.filter((a) => {
-    const badgeMatches = badgeFilter === "all" || String(a.nft_name || "").toLowerCase().includes(badgeFilter.toLowerCase());
+    const inferredBadge = a.badge_type ||
+      (["hacker", "builder", "pioneer", "legend"].find((type) =>
+        String(a.nft_name || "").toLowerCase().includes(type)
+      ) || "other");
+    const badgeMatches = badgeFilter === "all" || inferredBadge === badgeFilter;
     if (filter === "community") return !a.settled && badgeMatches;
     if (filter === "mine") return myWallet && a.seller?.toLowerCase() === myWallet;
     if (filter === "bids") return myWallet && myBidAuctionIds.has(a.id);

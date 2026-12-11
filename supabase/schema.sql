@@ -25,6 +25,7 @@ create table if not exists public.auctions (
   nft_contract text not null,
   token_id text not null,
   nft_name text not null,
+  badge_type text,
   payment_token text not null,
   reserve_price_raw text not null,
   start_price numeric not null,
@@ -38,6 +39,8 @@ create table if not exists public.auctions (
   settlement_tx_hash text,
   created_at timestamptz not null default now()
 );
+
+alter table public.auctions add column if not exists badge_type text;
 
 create index if not exists idx_auctions_seller on public.auctions (seller);
 create index if not exists idx_auctions_active on public.auctions (settled, ends_at);

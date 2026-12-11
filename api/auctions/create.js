@@ -30,6 +30,16 @@ export default async function handler(req, res) {
 
   try {
     const sellerLower = seller.toLowerCase();
+    const normalizedName = String(nftName || `Badge #${tokenId}`).toLowerCase();
+    const badgeType = normalizedName.includes("hacker")
+      ? "hacker"
+      : normalizedName.includes("builder")
+      ? "builder"
+      : normalizedName.includes("pioneer")
+      ? "pioneer"
+      : normalizedName.includes("legend")
+      ? "legend"
+      : "other";
     const sellerProfile = await ensureUserProfile(supabase, sellerLower);
 
     const record = {
@@ -38,6 +48,7 @@ export default async function handler(req, res) {
       nft_contract: nftContract.toLowerCase(),
       token_id: String(tokenId),
       nft_name: nftName || `Badge #${tokenId}`,
+      badge_type: badgeType,
       payment_token: paymentToken.toLowerCase(),
       reserve_price_raw: String(reservePriceRaw),
       start_price: Number(reservePriceDisplay || 0),

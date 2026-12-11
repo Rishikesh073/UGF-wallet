@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useAccount, useWalletClient } from "wagmi";
 import { supabase } from "../lib/supabase.js";
 
@@ -14,20 +14,27 @@ export function useAuthAndNotifications() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [liveToast, setLiveToast] = useState(null);
+  const previousWalletRef = useRef(walletLower);
 
   const walletLower = address?.toLowerCase() || null;
 
   const refreshSession = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/me");
-      if (!res.ok) return;
+      if (!res.ok) {
+        setAuthenticated(false);
+        setUser(null);
+        return;
+      }
       const data = await res.json();
-      setAuthenticated(Boolean(data.authenticated));
-      setUser(data.user || null);
+      const sessionWallet = data.user?.wallet_address?.toLowerCase();
+      const matchesWallet = Boolean(walletLower && sessionWallet === walletLower);
+      setAuthenticated(Boolean(data.authenticated && matchesWallet));
+      setUser(matchesWallet ? data.user : null);
     } catch {
       // ignore when running without /api server
     }
-  }, []);
+  }, [walletLower]);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -63,9 +70,25 @@ export function useAuthAndNotifications() {
   }, [walletLower]);
 
   useEffect(() => {
-    refreshSession();
-    loadNotifications();
-  }, [refreshSession, loadNotifications]);
+    const previousWallet = previousWalletRef.current;
+    previousWalletRef.current = walletLower;
+    const walletChanged = previousWallet && previousWallet !== walletLower;
+
+    const syncWalletSession = async () => {
+      if (walletChanged) {
+        await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        setAuthenticated(false);
+        setUser(null);
+        setAuthError(null);
+        setNotifications([]);
+        setUnreadCount(0);
+        setLiveToast(null);
+      }
+      await refreshSession();
+      await loadNotifications();
+    };
+    syncWalletSession();
+  }, [walletLower, refreshSession, loadNotifications]);
 
   // Supabase Realtime subscription for live community alerts
   useEffect(() => {

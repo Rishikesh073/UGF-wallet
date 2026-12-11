@@ -8,6 +8,9 @@ export default async function handler(req, res) {
 
   const sessionWallet = getSessionWallet(req);
   const queryWallet = String(req.query?.wallet || req.body?.wallet || "").toLowerCase();
+  if (sessionWallet && queryWallet && sessionWallet !== queryWallet) {
+    return res.status(403).json({ error: "Notification wallet does not match the active session" });
+  }
   const wallet = sessionWallet || (queryWallet.startsWith("0x") ? queryWallet : null);
 
   if (req.method === "POST") {
