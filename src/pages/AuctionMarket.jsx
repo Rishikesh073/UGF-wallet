@@ -56,6 +56,15 @@ export default function AuctionMarket({
   }, [draftToken]);
 
   useEffect(() => {
+    if (!myWallet) {
+      setFilter("community");
+      setSelectedId(null);
+      setMyBidAuctionIds(new Set());
+      setReceivedBidAuctionIds(new Set());
+    }
+  }, [myWallet]);
+
+  useEffect(() => {
     if (focusAuctionId) {
       setSelectedId(focusAuctionId);
       setFilter(focusFilter || "community");

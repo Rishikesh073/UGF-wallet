@@ -26,6 +26,16 @@ function saveLocalAuctions(list) {
 
 export async function fetchAuctions() {
   const local = getLocalAuctions();
+  try {
+    const response = await fetch("/api/auctions");
+    if (response.ok) {
+      const { auctions } = await response.json();
+      const serverIds = new Set((auctions || []).map((auction) => auction.onchain_auction_id));
+      return [...(auctions || []), ...local.filter((auction) => !serverIds.has(auction.onchain_auction_id))];
+    }
+  } catch {
+    // Fall through to the browser Supabase/local fallback.
+  }
   if (supabase) {
     const { data, error } = await supabase.from("auctions").select("*").order("created_at", { ascending: false });
     if (!error && data) {
@@ -39,6 +49,18 @@ export async function fetchAuctions() {
 export async function fetchAuctionBids(auctionOrId) {
   const auctionId = typeof auctionOrId === "object" ? auctionOrId?.id : auctionOrId;
   const onchainId = typeof auctionOrId === "object" ? auctionOrId?.onchain_auction_id : null;
+  try {
+    const query = onchainId && String(auctionId).startsWith("onchain-")
+      ? `onchainAuctionId=${encodeURIComponent(onchainId)}`
+      : `auctionId=${encodeURIComponent(auctionId)}`;
+    const response = await fetch(`/api/auctions/bids?${query}`);
+    if (response.ok) {
+      const { bids } = await response.json();
+      return bids || [];
+    }
+  } catch {
+    // Fall through to the browser Supabase/local fallback.
+  }
   if (supabase) {
     let serverAuctionId = auctionId;
     if (onchainId && String(auctionId).startsWith("onchain-")) {
@@ -105,6 +127,21 @@ export async function fetchMyBidAuctionIds(wallet, auctions = []) {
   const bidder = wallet.toLowerCase();
   const ids = new Set();
 
+  try {
+    const response = await fetch(`/api/auctions/bids?wallet=${encodeURIComponent(wallet)}&mode=placed`);
+    if (response.ok) {
+      const result = await response.json();
+      for (const id of result.auctionIds || []) ids.add(String(id));
+      for (const id of result.onchainAuctionIds || []) ids.add(String(id));
+      for (const auction of auctions) {
+        if (ids.has(String(auction.onchain_auction_id))) ids.add(String(auction.id));
+      }
+      return ids;
+    }
+  } catch {
+    // Fall through to the browser Supabase/local fallback.
+  }
+
   if (supabase) {
     const { data } = await supabase.from("bids").select("auction_id").eq("bidder", bidder);
     const bidAuctionIds = [...new Set((data || []).map((bid) => String(bid.auction_id)))];
@@ -145,6 +182,19 @@ export async function fetchReceivedBidAuctionIds(wallet, auctions = []) {
   if (!wallet) return new Set();
   const seller = wallet.toLowerCase();
   const ids = new Set();
+  try {
+    const response = await fetch(`/api/auctions/bids?wallet=${encodeURIComponent(wallet)}&mode=received`);
+    if (response.ok) {
+      const result = await response.json();
+      for (const id of [...(result.auctionIds || []), ...(result.onchainAuctionIds || [])]) ids.add(String(id));
+      for (const auction of auctions) {
+        if (ids.has(String(auction.onchain_auction_id))) ids.add(String(auction.id));
+      }
+      return ids;
+    }
+  } catch {
+    // Fall through to the browser Supabase/local fallback.
+  }
   if (supabase) {
     const { data: sellerAuctions } = await supabase
       .from("auctions")
