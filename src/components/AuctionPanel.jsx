@@ -204,8 +204,14 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
                 className="mt-1"
               />
             </label>
-            <button type="submit" disabled={!isConnected || isBusy || isExpired} className="ugf-btn">
-              {!isConnected ? "Connect wallet to bid" : isBusy ? "Signing…" : "Sign bid"}
+            <button type="submit" disabled={!isConnected || isSeller || isBusy || isExpired} className="ugf-btn">
+              {!isConnected
+                ? "Connect wallet to bid"
+                : isSeller
+                ? "Seller cannot bid"
+                : isBusy
+                ? "Signing…"
+                : "Sign bid"}
             </button>
           </form>
         )}

@@ -142,6 +142,9 @@ export function useAuctionEscrow({ onSuccess } = {}) {
     async ({ auction, amountUSD }) => {
       if (!walletClient || !publicClient || !address) throw new Error("Connect wallet first");
       if (!isAddress(AUCTION_ESCROW_ADDRESS)) throw new Error("Escrow contract not configured");
+      if (auction?.seller?.toLowerCase() === address.toLowerCase()) {
+        throw new Error("You cannot bid on your own auction. Use a different wallet address.");
+      }
 
       setIsBusy(true);
       try {
