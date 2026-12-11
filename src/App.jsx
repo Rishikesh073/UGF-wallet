@@ -43,6 +43,13 @@ export default function App() {
 
   const [step, setStep] = useState(0);
   const [logs, setLogs] = useState([]);
+  const [auctionActivities, setAuctionActivities] = useState({});
+  const updateAuctionActivity = useCallback((auctionId, next) => {
+    setAuctionActivities((current) => ({
+      ...current,
+      [auctionId]: typeof next === "function" ? next(current[auctionId] || { step: 0, logs: [] }) : next,
+    }));
+  }, []);
 
   const navigate = useCallback((tab) => {
     const target = tab === "auction" ? "auctions" : ROUTE_IDS.has(tab) ? tab : "home";
@@ -307,6 +314,8 @@ export default function App() {
               onNavigate={navigate}
               onStepChange={setStep}
               onLogsChange={setLogs}
+              auctionActivities={auctionActivities}
+              onAuctionActivityChange={updateAuctionActivity}
             />
             <EngineLog
               step={step}

@@ -22,6 +22,8 @@ export default function AuctionMarket({
   onStepChange,
   onLogsChange,
   focusFilter,
+  auctionActivities,
+  onAuctionActivityChange,
 }) {
   const { address, isConnected } = useAccount();
   const publicClient = usePublicClient({ chainId: ACTIVE_CHAIN_ID });
@@ -202,6 +204,12 @@ export default function AuctionMarket({
   });
 
   const selectedAuction = filtered.find((a) => a.id === selectedId) || filtered[0] || null;
+  const identityStats = [
+    ["Active bids", auctions.filter((a) => myWallet && myBidAuctionIds.has(String(a.id)) && !a.settled).length],
+    ["Received bids", receivedBidAuctionIds.size],
+    ["Outbid", auctions.filter((a) => myWallet && myBidAuctionIds.has(String(a.id)) && a.current_bidder && a.current_bidder.toLowerCase() !== myWallet && !a.settled).length],
+    ["Settled", auctions.filter((a) => myWallet && a.seller?.toLowerCase() === myWallet && a.settled).length],
+  ];
 
   const formatSeller = (seller) => {
     if (!seller) return "Unknown";
@@ -332,6 +340,15 @@ export default function AuctionMarket({
       )}
 
       {/* Customer-Wise Segregation Tabs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {identityStats.map(([label, count]) => (
+          <div key={label} className="ugf-panel py-3">
+            <div className="text-xs uppercase tracking-wider text-ink/60 font-extrabold">{label}</div>
+            <div className="text-2xl font-extrabold mt-1">{count}</div>
+          </div>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         {[
           { id: "community", label: "Community Live" },
@@ -428,6 +445,8 @@ export default function AuctionMarket({
             onRefresh={load}
             onLogsChange={onLogsChange}
             onStepChange={onStepChange}
+            actionState={auctionActivities?.[selectedAuction.id]}
+            onActionChange={(next) => onAuctionActivityChange?.(selectedAuction.id, next)}
           />
         </>
       )}

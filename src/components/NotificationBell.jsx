@@ -14,6 +14,8 @@ export default function NotificationBell({ auth, onNavigateAuctions }) {
     notifications,
     unreadCount,
     markAllRead,
+    notificationPreferences,
+    updateNotificationPreferences,
   } = auth;
 
   const [open, setOpen] = useState(false);
@@ -138,6 +140,27 @@ export default function NotificationBell({ auth, onNavigateAuctions }) {
             {authError && <p className="text-xs font-semibold text-marker m-0">{authError}</p>}
           </div>
 
+          <details className="rounded-2xl bg-surface-input p-4">
+            <summary className="cursor-pointer text-sm font-extrabold">Notification preferences</summary>
+            <div className="grid grid-cols-2 gap-2 mt-3 text-sm">
+              {[
+                ["community", "New community auctions"],
+                ["bids", "New bids on my auctions"],
+                ["outbid", "Outbid alerts"],
+                ["settled", "Settlement updates"],
+              ].map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={notificationPreferences?.[key] !== false}
+                    onChange={(e) => updateNotificationPreferences({ [key]: e.target.checked })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </details>
+
           {/* Notifications Feed */}
           <div className="space-y-2 max-h-[300px] overflow-y-auto">
             <div className="flex items-center justify-between">
@@ -165,7 +188,9 @@ export default function NotificationBell({ auth, onNavigateAuctions }) {
                 >
                   <div className="text-sm">
                     <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-white/80 mr-2">
-                      {n.type.replace("_", " ")}
+                      {n.message?.startsWith("New bid received")
+                        ? "BID RECEIVED"
+                        : n.type.replaceAll("_", " ")}
                     </span>
                     <span className="font-semibold">{n.message}</span>
                   </div>

@@ -11,9 +11,12 @@ create table if not exists public.users (
   wallet_address text unique not null,
   display_name text,
   avatar_seed text,
+  notification_preferences jsonb not null default '{"community": true, "bids": true, "outbid": true, "settled": true}'::jsonb,
   last_notifications_read_at timestamptz not null default to_timestamp(0),
   created_at timestamptz not null default now()
 );
+
+alter table public.users add column if not exists notification_preferences jsonb not null default '{"community": true, "bids": true, "outbid": true, "settled": true}'::jsonb;
 
 create index if not exists idx_users_wallet on public.users (wallet_address);
 

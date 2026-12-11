@@ -2,9 +2,34 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useAccount, useWalletClient } from "wagmi";
 import { supabase } from "../lib/supabase.js";
 
+const DEFAULT_NOTIFICATION_PREFERENCES = {
+  community: true,
+  bids: true,
+  outbid: true,
+  settled: true,
+};
+
+function uniqueNotifications(list) {
+  const seen = new Set();
+  return (list || []).filter((item) => {
+    const key = item.id || `${item.type}:${item.auction_id}:${item.created_at}:${item.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function notificationCategory(notification) {
+  if (notification.type === "OUTBID") return "outbid";
+  if (notification.type === "SETTLED") return "settled";
+  if (notification.message?.startsWith("New bid received")) return "bids";
+  return "community";
+}
+
 export function useAuthAndNotifications() {
   const { address, isConnected } = useAccount();
   const { data: walletClient } = useWalletClient();
+  const walletLower = address?.toLowerCase() || null;
 
   const [user, setUser] = useState(null);
   const [authenticated, setAuthenticated] = useState(false);
@@ -14,9 +39,9 @@ export function useAuthAndNotifications() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [liveToast, setLiveToast] = useState(null);
+  const [notificationPreferences, setNotificationPreferences] = useState(DEFAULT_NOTIFICATION_PREFERENCES);
+  const notificationPreferencesRef = useRef(DEFAULT_NOTIFICATION_PREFERENCES);
   const previousWalletRef = useRef(walletLower);
-
-  const walletLower = address?.toLowerCase() || null;
 
   const refreshSession = useCallback(async () => {
     try {
@@ -24,13 +49,19 @@ export function useAuthAndNotifications() {
       if (!res.ok) {
         setAuthenticated(false);
         setUser(null);
+        notificationPreferencesRef.current = DEFAULT_NOTIFICATION_PREFERENCES;
+        setNotificationPreferences(DEFAULT_NOTIFICATION_PREFERENCES);
         return;
       }
       const data = await res.json();
       const sessionWallet = data.user?.wallet_address?.toLowerCase();
       const matchesWallet = Boolean(walletLower && sessionWallet === walletLower);
       setAuthenticated(Boolean(data.authenticated && matchesWallet));
-      setUser(matchesWallet ? data.user : null);
+      const nextUser = matchesWallet ? data.user : null;
+      setUser(nextUser);
+      const nextPreferences = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...(nextUser?.notification_preferences || {}) };
+      notificationPreferencesRef.current = nextPreferences;
+      setNotificationPreferences(nextPreferences);
     } catch {
       // ignore when running without /api server
     }
@@ -42,8 +73,9 @@ export function useAuthAndNotifications() {
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data.notifications || []);
-        setUnreadCount(data.unreadCount || 0);
+        const visible = uniqueNotifications(data.notifications).filter((n) => notificationPreferencesRef.current[notificationCategory(n)] !== false);
+        setNotifications(visible);
+        setUnreadCount(visible.filter((n) => n.is_unread).length);
         return;
       }
     } catch {
@@ -63,8 +95,9 @@ export function useAuthAndNotifications() {
       }
       const { data } = await query;
       if (data) {
-        setNotifications(data);
-        setUnreadCount(data.filter((n) => !n.is_read).length);
+        const visible = uniqueNotifications(data).filter((n) => notificationPreferencesRef.current[notificationCategory(n)] !== false);
+        setNotifications(visible);
+        setUnreadCount(visible.filter((n) => !n.is_read).length);
       }
     }
   }, [walletLower]);
@@ -79,6 +112,8 @@ export function useAuthAndNotifications() {
         await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
         setAuthenticated(false);
         setUser(null);
+        notificationPreferencesRef.current = DEFAULT_NOTIFICATION_PREFERENCES;
+        setNotificationPreferences(DEFAULT_NOTIFICATION_PREFERENCES);
         setAuthError(null);
         setNotifications([]);
         setUnreadCount(0);
@@ -104,7 +139,8 @@ export function useAuthAndNotifications() {
           const target = row.recipient_wallet?.toLowerCase();
           if (target && target !== walletLower) return;
 
-          setNotifications((prev) => [{ ...row, is_unread: true }, ...prev].slice(0, 25));
+          if (notificationPreferencesRef.current[notificationCategory(row)] === false) return;
+          setNotifications((prev) => uniqueNotifications([{ ...row, is_unread: true }, ...prev]).slice(0, 25));
           setUnreadCount((c) => c + 1);
           setLiveToast(row);
         }
@@ -180,6 +216,19 @@ export function useAuthAndNotifications() {
     }
   }, []);
 
+  const updateNotificationPreferences = useCallback(async (nextPreferences) => {
+    const next = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...nextPreferences };
+    notificationPreferencesRef.current = next;
+    setNotificationPreferences(next);
+    setUser((current) => (current ? { ...current, notification_preferences: next } : current));
+    if (!walletLower) return;
+    await fetch("/api/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences: next }),
+    }).catch(() => {});
+  }, [walletLower]);
+
   const signOut = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setAuthenticated(false);
@@ -206,6 +255,8 @@ export function useAuthAndNotifications() {
     authError,
     signIn,
     updateDisplayName,
+    notificationPreferences,
+    updateNotificationPreferences,
     signOut,
     notifications,
     unreadCount,

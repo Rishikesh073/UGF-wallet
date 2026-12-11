@@ -6,7 +6,7 @@ import { PAYMENT_TOKEN_ADDRESS } from "../config/contracts.js";
 import { EXPLORER_URL } from "../config/networks.js";
 import { useAuctionEscrow } from "../hooks/useAuctionEscrow.js";
 
-export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepChange }) {
+export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepChange, actionState, onActionChange }) {
   const { address, isConnected } = useAccount();
   const { isBusy, placeGaslessBid, settleEscrowAuction, cancelBidNonce } = useAuctionEscrow({
     onSuccess: onRefresh,
@@ -77,9 +77,19 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   const winningPayload = auction.winning_bid_payload || payloadForBid(winningBid);
 
   const pushLog = (msg, type = "info", tag = "AUCTION") => {
+    const entry = { msg, type, tag, time: new Date().toLocaleTimeString() };
+    onActionChange?.((current) => ({
+      ...current,
+      logs: [...(current.logs || []), entry],
+    }));
     if (onLogsChange) {
-      onLogsChange((prev) => [...prev, { msg, type, tag, time: new Date().toLocaleTimeString() }]);
+      onLogsChange((prev) => [...prev, entry]);
     }
+  };
+
+  const setActionStep = (nextStep) => {
+    onActionChange?.((current) => ({ ...current, step: nextStep }));
+    onStepChange?.(nextStep);
   };
 
   const handleBid = async (e) => {
@@ -90,11 +100,11 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
       return;
     }
     try {
-      if (onStepChange) onStepChange(2);
+      setActionStep(2);
       pushLog(`Checking ${PAYMENT_TOKEN.symbol} balance & Escrow allowance + signing EIP-712 bid…`, "info", "EIP712");
       const res = await placeGaslessBid({ auction, amountUSD: bidAmount });
       pushLog(`EIP-712 bid verified & stored! Nonce: ${res.nonce}`, "success", "VERIFIED");
-      if (onStepChange) onStepChange(5);
+      setActionStep(5);
       setStatus({
         type: "success",
         text: `Signed & verified ${Number(bidAmount).toFixed(2)} ${PAYMENT_TOKEN.symbol} bid.`,
@@ -110,11 +120,11 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   const handleSettle = async (bidToSettle = winningBid) => {
     setStatus(null);
     try {
-      if (onStepChange) onStepChange(4);
+      setActionStep(4);
       pushLog("Executing atomic AuctionEscrow.settleAuction() on-chain…", "info", "ESCROW");
       const payload = bidToSettle ? payloadForBid(bidToSettle) : winningPayload;
       const hash = await settleEscrowAuction({ ...auction, winning_bid_payload: payload });
-      if (onStepChange) onStepChange(5);
+      setActionStep(5);
       pushLog(`Settled atomically! Tx: ${hash.slice(0, 12)}…`, "success", "SETTLED");
       setStatus({ type: "success", text: `Settled on-chain! Tx: ${hash.slice(0, 14)}…` });
     } catch (err) {
@@ -174,6 +184,12 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
       {/* Right: White Bids Panel */}
       <div className="ugf-panel rise flex-1 basis-[360px] space-y-4">
         <h3 className="text-[28px] font-extrabold m-0">Bids</h3>
+        {actionState?.logs?.length > 0 && (
+          <div className="rounded-2xl bg-surface-input p-3 text-xs font-mono">
+            <div className="font-extrabold uppercase tracking-wider text-ink/60">This auction activity</div>
+            <div className="mt-1">{actionState.logs[actionState.logs.length - 1].msg}</div>
+          </div>
+        )}
 
         {bids.length === 0 ? (
           <p className="text-sm text-ink/65 m-0 py-2">

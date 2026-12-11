@@ -8,14 +8,14 @@ export default async function handler(req, res) {
 
   const supabase = getServerSupabase();
   if (req.method === "PATCH") {
-    const { displayName } = req.body || {};
+    const { displayName, preferences } = req.body || {};
     if (!supabase) {
       return res.status(200).json({
         authenticated: true,
-        user: { wallet_address: wallet, display_name: displayName?.trim() || null },
+        user: { wallet_address: wallet, display_name: displayName?.trim() || null, notification_preferences: preferences || null },
       });
     }
-    const user = await ensureUserProfile(supabase, wallet, displayName);
+    const user = await ensureUserProfile(supabase, wallet, displayName, preferences);
     return res.status(200).json({ authenticated: true, user });
   }
 

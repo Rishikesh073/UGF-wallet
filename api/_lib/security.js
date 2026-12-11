@@ -64,7 +64,7 @@ export function clearSessionCookie(res) {
   res.setHeader("Set-Cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
-export async function ensureUserProfile(supabase, walletAddress, displayName = null) {
+export async function ensureUserProfile(supabase, walletAddress, displayName = null, preferences = null) {
   if (!supabase || !walletAddress) return null;
   const normalized = walletAddress.toLowerCase();
   const payload = {
@@ -74,11 +74,16 @@ export async function ensureUserProfile(supabase, walletAddress, displayName = n
   if (displayName && displayName.trim()) {
     payload.display_name = displayName.trim().slice(0, 32);
   }
-  const { data } = await supabase
+  if (preferences && typeof preferences === "object") payload.notification_preferences = preferences;
+  let { data, error } = await supabase
     .from("users")
     .upsert(payload, { onConflict: "wallet_address" })
     .select()
     .single();
+  if (error && String(error.message || "").toLowerCase().includes("notification_preferences")) {
+    delete payload.notification_preferences;
+    ({ data } = await supabase.from("users").upsert(payload, { onConflict: "wallet_address" }).select().single());
+  }
   return data || null;
 }
 
