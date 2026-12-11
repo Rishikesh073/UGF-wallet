@@ -6,7 +6,7 @@ import { PAYMENT_TOKEN_ADDRESS } from "../config/contracts.js";
 import { EXPLORER_URL } from "../config/networks.js";
 import { useAuctionEscrow } from "../hooks/useAuctionEscrow.js";
 
-export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepChange, actionState, onActionChange }) {
+export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepChange, actionState, onActionChange, onRecordTx }) {
   const { address, isConnected } = useAccount();
   const { isBusy, placeGaslessBid, settleEscrowAuction, cancelBidNonce } = useAuctionEscrow({
     onSuccess: onRefresh,
@@ -119,11 +119,20 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
 
   const handleSettle = async (bidToSettle = winningBid) => {
     setStatus(null);
+    if (!isSeller) {
+      setStatus({ type: "error", text: "Only the auction owner can settle this bid." });
+      return;
+    }
+    if (isExpired) {
+      setStatus({ type: "error", text: "This auction has expired and cannot be settled." });
+      return;
+    }
     try {
       setActionStep(4);
       pushLog("Executing atomic AuctionEscrow.settleAuction() on-chain…", "info", "ESCROW");
       const payload = bidToSettle ? payloadForBid(bidToSettle) : winningPayload;
       const hash = await settleEscrowAuction({ ...auction, winning_bid_payload: payload });
+      onRecordTx?.(`Settled ${auction.nft_name}`, hash);
       setActionStep(5);
       pushLog(`Settled atomically! Tx: ${hash.slice(0, 12)}…`, "success", "SETTLED");
       setStatus({ type: "success", text: `Settled on-chain! Tx: ${hash.slice(0, 14)}…` });
@@ -163,10 +172,16 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
         </p>
         <p className="text-sm text-white/75 m-0">A bid in the last 2 minutes extends the clock.</p>
 
-        {!auction.settled && winningPayload && (isSeller || isExpired) && (
+        {!auction.settled && winningPayload && isSeller && !isExpired && (
           <button type="button" onClick={() => handleSettle(winningBid)} disabled={isBusy} className="ugf-btn mt-2">
             {isBusy ? "Settling…" : "Settle the highest bid"}
           </button>
+        )}
+
+        {!auction.settled && winningPayload && isExpired && (
+          <p className="rounded-2xl bg-pink p-3 text-sm font-semibold m-0">
+            This auction has expired. The bid remains visible, but it cannot be settled.
+          </p>
         )}
 
         {auction.settled && auction.settlement_tx_hash && (

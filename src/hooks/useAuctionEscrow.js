@@ -251,6 +251,12 @@ export function useAuctionEscrow({ onSuccess } = {}) {
   const settleEscrowAuction = useCallback(
     async (auction) => {
       if (!walletClient || !publicClient) throw new Error("Connect wallet first");
+      if (!address || auction?.seller?.toLowerCase() !== address.toLowerCase()) {
+        throw new Error("Only the auction owner can settle this bid.");
+      }
+      if (auction?.ends_at && new Date(auction.ends_at).getTime() <= Date.now()) {
+        throw new Error("This auction has expired and cannot be settled.");
+      }
       const payload = auction?.winning_bid_payload;
       if (!payload?.bid || !payload?.signature) {
         throw new Error("No valid EIP-712 winning bid found to settle");
@@ -290,7 +296,7 @@ export function useAuctionEscrow({ onSuccess } = {}) {
         setIsBusy(false);
       }
     },
-    [walletClient, publicClient, onSuccess]
+    [walletClient, publicClient, address, onSuccess]
   );
 
   const cancelBidNonce = useCallback(

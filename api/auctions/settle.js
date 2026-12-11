@@ -23,6 +23,18 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Settlement transaction not confirmed or reverted on-chain" });
     }
 
+    const { data: auction, error: auctionError } = await supabase
+      .from("auctions")
+      .select("*")
+      .eq("id", auctionId)
+      .single();
+    if (auctionError || !auction) return res.status(404).json({ error: "Auction not found" });
+
+    const transaction = await client.getTransaction({ hash: txHash });
+    if (!transaction || transaction.from.toLowerCase() !== auction.seller.toLowerCase()) {
+      return res.status(403).json({ error: "Only the auction owner can settle this auction" });
+    }
+
     const { data, error } = await supabase
       .from("auctions")
       .update({ settled: true, settlement_tx_hash: txHash })

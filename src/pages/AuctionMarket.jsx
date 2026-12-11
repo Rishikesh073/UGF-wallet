@@ -24,6 +24,7 @@ export default function AuctionMarket({
   focusFilter,
   auctionActivities,
   onAuctionActivityChange,
+  onRecordTx,
 }) {
   const { address, isConnected } = useAccount();
   const publicClient = usePublicClient({ chainId: ACTIVE_CHAIN_ID });
@@ -456,6 +457,7 @@ export default function AuctionMarket({
             onStepChange={onStepChange}
             actionState={auctionActivities?.[selectedAuction.id]}
             onActionChange={(next) => onAuctionActivityChange?.(selectedAuction.id, next)}
+            onRecordTx={onRecordTx}
           />
         </>
       )}

@@ -316,6 +316,7 @@ export default function App() {
               onLogsChange={setLogs}
               auctionActivities={auctionActivities}
               onAuctionActivityChange={updateAuctionActivity}
+              onRecordTx={wallet.recordTx}
             />
             <EngineLog
               step={step}
