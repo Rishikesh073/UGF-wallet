@@ -6,6 +6,7 @@ import {
   fetchAuctions,
   fetchUserProfiles,
   fetchMyBidAuctionIds,
+  fetchReceivedBidAuctionIds,
 } from "../lib/supabase.js";
 import { AUCTION_ESCROW_ADDRESS, AUCTION_ESCROW_ABI } from "../config/contracts.js";
 import { ACTIVE_CHAIN_ID } from "../config/networks.js";
@@ -20,6 +21,7 @@ export default function AuctionMarket({
   onNavigate,
   onStepChange,
   onLogsChange,
+  focusFilter,
 }) {
   const { address, isConnected } = useAccount();
   const publicClient = usePublicClient({ chainId: ACTIVE_CHAIN_ID });
@@ -28,9 +30,11 @@ export default function AuctionMarket({
   const [auctions, setAuctions] = useState([]);
   const [sellerNames, setSellerNames] = useState({});
   const [myBidAuctionIds, setMyBidAuctionIds] = useState(new Set());
+  const [receivedBidAuctionIds, setReceivedBidAuctionIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(focusAuctionId || null);
   const [filter, setFilter] = useState("community");
+  const [badgeFilter, setBadgeFilter] = useState("all");
 
   // Create-auction form state
   const [showCreateForm, setShowCreateForm] = useState(Boolean(draftToken));
@@ -52,9 +56,9 @@ export default function AuctionMarket({
   useEffect(() => {
     if (focusAuctionId) {
       setSelectedId(focusAuctionId);
-      setFilter("community");
+      setFilter(focusFilter || "community");
     }
-  }, [focusAuctionId]);
+  }, [focusAuctionId, focusFilter]);
 
   // On-chain fallback if Supabase has no rows yet
   const loadOnchainFallback = useCallback(async () => {
@@ -115,12 +119,14 @@ export default function AuctionMarket({
       }
 
       const sellers = data.map((a) => a.seller);
-      const [profiles, bidSet] = await Promise.all([
+      const [profiles, bidSet, receivedSet] = await Promise.all([
         fetchUserProfiles(sellers),
         myWallet ? fetchMyBidAuctionIds(myWallet, data) : Promise.resolve(new Set()),
+        myWallet ? fetchReceivedBidAuctionIds(myWallet, data) : Promise.resolve(new Set()),
       ]);
       setSellerNames(profiles);
       setMyBidAuctionIds(bidSet);
+      setReceivedBidAuctionIds(receivedSet);
 
       if (!selectedId && data.length) {
         const live = data.find((a) => !a.settled) || data[0];
@@ -182,14 +188,16 @@ export default function AuctionMarket({
   };
 
   const filtered = auctions.filter((a) => {
-    if (filter === "community") return !a.settled;
+    const badgeMatches = badgeFilter === "all" || String(a.nft_name || "").toLowerCase().includes(badgeFilter.toLowerCase());
+    if (filter === "community") return !a.settled && badgeMatches;
     if (filter === "mine") return myWallet && a.seller?.toLowerCase() === myWallet;
     if (filter === "bids") return myWallet && myBidAuctionIds.has(a.id);
+    if (filter === "received") return myWallet && receivedBidAuctionIds.has(String(a.id));
     if (filter === "settled") return a.settled;
     return true;
   });
 
-  const selectedAuction = auctions.find((a) => a.id === selectedId) || filtered[0] || null;
+  const selectedAuction = filtered.find((a) => a.id === selectedId) || filtered[0] || null;
 
   const formatSeller = (seller) => {
     if (!seller) return "Unknown";
@@ -325,6 +333,7 @@ export default function AuctionMarket({
           { id: "community", label: "Community Live" },
           { id: "mine", label: "My Listings" },
           { id: "bids", label: "My Bids" },
+          { id: "received", label: "Received Bids" },
           { id: "settled", label: "Settled" },
         ].map((tab) => (
           <button
@@ -340,6 +349,19 @@ export default function AuctionMarket({
         ))}
       </div>
 
+      {filter === "community" && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm font-semibold" htmlFor="badge-filter">Filter by badge</label>
+          <select id="badge-filter" value={badgeFilter} onChange={(e) => setBadgeFilter(e.target.value)} className="max-w-xs">
+            <option value="all">All badge types</option>
+            <option value="hacker">Hacker Pass</option>
+            <option value="builder">Builder Badge</option>
+            <option value="pioneer">Pioneer Token</option>
+            <option value="legend">Legend Edition</option>
+          </select>
+        </div>
+      )}
+
       {loading && auctions.length === 0 ? (
         <div className="ugf-panel text-center py-10 text-ink/70">Loading auctions…</div>
       ) : filtered.length === 0 ? (
@@ -349,6 +371,8 @@ export default function AuctionMarket({
               ? "You haven’t listed any NFTs for auction yet."
               : filter === "bids"
               ? "You haven’t placed any bids yet."
+              : filter === "received"
+              ? "No verified bids have been received on your auctions yet."
               : "No auctions in this view yet."}
           </p>
         </div>

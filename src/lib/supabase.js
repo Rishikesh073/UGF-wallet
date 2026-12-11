@@ -140,3 +140,37 @@ export async function fetchMyBidAuctionIds(wallet, auctions = []) {
   }
   return ids;
 }
+
+export async function fetchReceivedBidAuctionIds(wallet, auctions = []) {
+  if (!wallet) return new Set();
+  const seller = wallet.toLowerCase();
+  const ids = new Set();
+  if (supabase) {
+    const { data: sellerAuctions } = await supabase
+      .from("auctions")
+      .select("id, onchain_auction_id")
+      .eq("seller", seller);
+    const auctionIds = (sellerAuctions || []).map((a) => a.id);
+    if (auctionIds.length) {
+      const { data: bids } = await supabase.from("bids").select("auction_id").in("auction_id", auctionIds);
+      for (const bid of bids || []) {
+        ids.add(String(bid.auction_id));
+        const serverAuction = sellerAuctions.find((a) => String(a.id) === String(bid.auction_id));
+        if (serverAuction?.onchain_auction_id != null) ids.add(String(serverAuction.onchain_auction_id));
+        const displayed = auctions.find(
+          (a) =>
+            String(a.id) === String(bid.auction_id) ||
+            String(a.onchain_auction_id) === String(serverAuction?.onchain_auction_id)
+        );
+        if (displayed) ids.add(String(displayed.id));
+      }
+    }
+  }
+  for (const auction of getLocalAuctions()) {
+    if (auction.seller?.toLowerCase() === seller && (auction.bids || []).length) {
+      ids.add(String(auction.id));
+      if (auction.onchain_auction_id != null) ids.add(String(auction.onchain_auction_id));
+    }
+  }
+  return ids;
+}

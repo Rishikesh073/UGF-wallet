@@ -38,6 +38,7 @@ export default function App() {
   const [onRampOpen, setOnRampOpen] = useState(false);
   const [auctionDraftToken, setAuctionDraftToken] = useState(null);
   const [focusAuctionId, setFocusAuctionId] = useState(null);
+  const [focusAuctionFilter, setFocusAuctionFilter] = useState("community");
   const [scrollPct, setScrollPct] = useState(0);
 
   const [step, setStep] = useState(0);
@@ -192,8 +193,9 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-2">
           <NotificationBell
             auth={auth}
-            onNavigateAuctions={(auctionId) => {
+            onNavigateAuctions={(auctionId, notification) => {
               if (auctionId) setFocusAuctionId(auctionId);
+              setFocusAuctionFilter(notification?.message?.startsWith("New bid received") ? "received" : "community");
               navigate("auctions");
             }}
           />
@@ -221,6 +223,9 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setFocusAuctionId(auth.liveToast.auction_id);
+                    setFocusAuctionFilter(
+                      auth.liveToast.message?.startsWith("New bid received") ? "received" : "community"
+                    );
                     auth.dismissToast();
                     navigate("auctions");
                   }}
@@ -297,6 +302,7 @@ export default function App() {
             <AuctionMarket
               draftToken={auctionDraftToken}
               focusAuctionId={focusAuctionId}
+              focusFilter={focusAuctionFilter}
               onClearDraftToken={() => setAuctionDraftToken(null)}
               onNavigate={navigate}
               onStepChange={setStep}

@@ -62,17 +62,19 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   const minNext = (currentBid + minInc).toFixed(2);
   const isSeller = address && auction.seller?.toLowerCase() === address.toLowerCase();
   const winningBid = bids[0] || null;
-  const winningPayload = auction.winning_bid_payload || (winningBid && {
-    bid: {
-      auctionId: String(auction.onchain_auction_id || 1),
-      bidder: winningBid.bidder,
-      paymentToken: auction.payment_token || PAYMENT_TOKEN_ADDRESS,
-      amount: String(winningBid.amount_raw),
-      nonce: String(winningBid.nonce),
-      deadline: String(winningBid.deadline),
-    },
-    signature: winningBid.signature,
-  });
+  const payloadForBid = (bid) =>
+    bid && {
+      bid: {
+        auctionId: String(auction.onchain_auction_id || 1),
+        bidder: bid.bidder,
+        paymentToken: auction.payment_token || PAYMENT_TOKEN_ADDRESS,
+        amount: String(bid.amount_raw),
+        nonce: String(bid.nonce),
+        deadline: String(bid.deadline),
+      },
+      signature: bid.signature,
+    };
+  const winningPayload = auction.winning_bid_payload || payloadForBid(winningBid);
 
   const pushLog = (msg, type = "info", tag = "AUCTION") => {
     if (onLogsChange) {
@@ -105,12 +107,13 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
     }
   };
 
-  const handleSettle = async () => {
+  const handleSettle = async (bidToSettle = winningBid) => {
     setStatus(null);
     try {
       if (onStepChange) onStepChange(4);
       pushLog("Executing atomic AuctionEscrow.settleAuction() on-chain…", "info", "ESCROW");
-      const hash = await settleEscrowAuction({ ...auction, winning_bid_payload: winningPayload });
+      const payload = bidToSettle ? payloadForBid(bidToSettle) : winningPayload;
+      const hash = await settleEscrowAuction({ ...auction, winning_bid_payload: payload });
       if (onStepChange) onStepChange(5);
       pushLog(`Settled atomically! Tx: ${hash.slice(0, 12)}…`, "success", "SETTLED");
       setStatus({ type: "success", text: `Settled on-chain! Tx: ${hash.slice(0, 14)}…` });
@@ -151,8 +154,8 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
         <p className="text-sm text-white/75 m-0">A bid in the last 2 minutes extends the clock.</p>
 
         {!auction.settled && winningPayload && (isSeller || isExpired) && (
-          <button type="button" onClick={handleSettle} disabled={isBusy} className="ugf-btn mt-2">
-            {isBusy ? "Settling…" : isSeller && !isExpired ? "Accept top bid & settle" : "Settle auction"}
+          <button type="button" onClick={() => handleSettle(winningBid)} disabled={isBusy} className="ugf-btn mt-2">
+            {isBusy ? "Settling…" : "Settle the highest bid"}
           </button>
         )}
 
@@ -187,6 +190,16 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
                   </span>
                   <div className="flex items-center gap-3">
                     <b>{Number(b.amount).toFixed(2)}</b>
+                    {isSeller && !auction.settled && b.signature && (
+                      <button
+                        type="button"
+                        onClick={() => handleSettle(b)}
+                        disabled={isBusy}
+                        className="ugf-btn ugf-btn-outline ugf-btn-sm"
+                      >
+                        Settle this bid
+                      </button>
+                    )}
                     {isMine && !auction.settled && b.nonce && (
                       <button
                         type="button"

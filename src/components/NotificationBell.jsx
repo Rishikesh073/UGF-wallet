@@ -174,7 +174,7 @@ export default function NotificationBell({ auth, onNavigateAuctions }) {
                       type="button"
                       onClick={() => {
                         setOpen(false);
-                        onNavigateAuctions(n.auction_id);
+                        onNavigateAuctions(n.auction_id, n);
                       }}
                       className="ugf-btn ugf-btn-dark ugf-btn-sm shrink-0"
                     >
