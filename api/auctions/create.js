@@ -61,7 +61,14 @@ export default async function handler(req, res) {
       created_at: new Date().toISOString(),
     };
 
-    const { data, error } = await supabase.from("auctions").insert([record]).select().single();
+    let { data, error } = await supabase.from("auctions").insert([record]).select().single();
+    // Keep deployments compatible while the additive badge_type migration is
+    // being applied to an existing Supabase project.
+    if (error && String(error.message || "").toLowerCase().includes("badge_type")) {
+      const legacyRecord = { ...record };
+      delete legacyRecord.badge_type;
+      ({ data, error } = await supabase.from("auctions").insert([legacyRecord]).select().single());
+    }
     if (error) throw error;
 
     const sellerLabel = sellerProfile?.display_name || `${sellerLower.slice(0, 6)}…${sellerLower.slice(-4)}`;
