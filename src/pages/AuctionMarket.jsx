@@ -117,7 +117,7 @@ export default function AuctionMarket({
       const sellers = data.map((a) => a.seller);
       const [profiles, bidSet] = await Promise.all([
         fetchUserProfiles(sellers),
-        myWallet ? fetchMyBidAuctionIds(myWallet) : Promise.resolve(new Set()),
+        myWallet ? fetchMyBidAuctionIds(myWallet, data) : Promise.resolve(new Set()),
       ]);
       setSellerNames(profiles);
       setMyBidAuctionIds(bidSet);

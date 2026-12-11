@@ -19,7 +19,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
 
   const loadBids = useCallback(async () => {
     if (!auction?.id) return;
-    const data = await fetchAuctionBids(auction.id);
+    const data = await fetchAuctionBids(auction);
     setBids(data || []);
   }, [auction?.id]);
 
@@ -78,8 +78,8 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
       if (onStepChange) onStepChange(2);
       pushLog(`Checking ${PAYMENT_TOKEN.symbol} balance & Escrow allowance + signing EIP-712 bid…`, "info", "EIP712");
       const res = await placeGaslessBid({ auction, amountUSD: bidAmount });
-      if (onStepChange) onStepChange(3);
       pushLog(`EIP-712 bid verified & stored! Nonce: ${res.nonce}`, "success", "VERIFIED");
+      if (onStepChange) onStepChange(5);
       setStatus({
         type: "success",
         text: `Signed & verified ${Number(bidAmount).toFixed(2)} ${PAYMENT_TOKEN.symbol} bid.`,

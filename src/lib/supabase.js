@@ -36,17 +36,28 @@ export async function fetchAuctions() {
   return local;
 }
 
-export async function fetchAuctionBids(auctionId) {
+export async function fetchAuctionBids(auctionOrId) {
+  const auctionId = typeof auctionOrId === "object" ? auctionOrId?.id : auctionOrId;
+  const onchainId = typeof auctionOrId === "object" ? auctionOrId?.onchain_auction_id : null;
   if (supabase) {
+    let serverAuctionId = auctionId;
+    if (onchainId && String(auctionId).startsWith("onchain-")) {
+      const { data: serverAuction } = await supabase
+        .from("auctions")
+        .select("id")
+        .eq("onchain_auction_id", String(onchainId))
+        .maybeSingle();
+      serverAuctionId = serverAuction?.id || serverAuctionId;
+    }
     const { data, error } = await supabase
       .from("bids")
       .select("*")
-      .eq("auction_id", auctionId)
+      .eq("auction_id", serverAuctionId)
       .order("amount", { ascending: false });
     if (!error && data) return data;
   }
   const auctions = getLocalAuctions();
-  return auctions.find((a) => a.id === auctionId)?.bids || [];
+  return auctions.find((a) => a.id === auctionId || String(a.onchain_auction_id) === String(onchainId))?.bids || [];
 }
 
 export async function saveLocalAuctionFallback(auction) {
@@ -89,8 +100,28 @@ export async function fetchUserProfiles(wallets = []) {
   return map;
 }
 
-export async function fetchMyBidAuctionIds(wallet) {
-  if (!supabase || !wallet) return new Set();
-  const { data } = await supabase.from("bids").select("auction_id").eq("bidder", wallet.toLowerCase());
-  return new Set((data || []).map((b) => b.auction_id));
+export async function fetchMyBidAuctionIds(wallet, auctions = []) {
+  if (!wallet) return new Set();
+  const bidder = wallet.toLowerCase();
+  const ids = new Set();
+
+  if (supabase) {
+    const { data } = await supabase.from("bids").select("auction_id").eq("bidder", bidder);
+    for (const bid of data || []) {
+      ids.add(String(bid.auction_id));
+      const match = auctions.find((a) => String(a.id) === String(bid.auction_id));
+      if (match) {
+        ids.add(String(match.id));
+        if (match.onchain_auction_id != null) ids.add(String(match.onchain_auction_id));
+      }
+    }
+  }
+
+  for (const auction of getLocalAuctions()) {
+    if ((auction.bids || []).some((bid) => bid.bidder?.toLowerCase() === bidder)) {
+      ids.add(String(auction.id));
+      if (auction.onchain_auction_id != null) ids.add(String(auction.onchain_auction_id));
+    }
+  }
+  return ids;
 }
