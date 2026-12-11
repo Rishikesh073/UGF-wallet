@@ -114,7 +114,7 @@ export default async function handler(req, res) {
 
     const prevBidder = auction.current_bidder?.toLowerCase();
 
-    await supabase
+    const { error: auctionUpdateError } = await supabase
       .from("auctions")
       .update({
         current_bid: numericDisplay,
@@ -123,6 +123,7 @@ export default async function handler(req, res) {
         ends_at: updatedEndsAt,
       })
       .eq("id", auction.id);
+    if (auctionUpdateError) throw auctionUpdateError;
 
     const notifications = [
       {

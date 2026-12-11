@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAccount } from "wagmi";
 import { fetchAuctionBids } from "../lib/supabase.js";
 import { PAYMENT_TOKEN } from "../config/tokens.js";
+import { PAYMENT_TOKEN_ADDRESS } from "../config/contracts.js";
 import { EXPLORER_URL } from "../config/networks.js";
 import { useAuctionEscrow } from "../hooks/useAuctionEscrow.js";
 
@@ -60,6 +61,18 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
   const minInc = Number(auction.min_increment || 0.05);
   const minNext = (currentBid + minInc).toFixed(2);
   const isSeller = address && auction.seller?.toLowerCase() === address.toLowerCase();
+  const winningBid = bids[0] || null;
+  const winningPayload = auction.winning_bid_payload || (winningBid && {
+    bid: {
+      auctionId: String(auction.onchain_auction_id || 1),
+      bidder: winningBid.bidder,
+      paymentToken: auction.payment_token || PAYMENT_TOKEN_ADDRESS,
+      amount: String(winningBid.amount_raw),
+      nonce: String(winningBid.nonce),
+      deadline: String(winningBid.deadline),
+    },
+    signature: winningBid.signature,
+  });
 
   const pushLog = (msg, type = "info", tag = "AUCTION") => {
     if (onLogsChange) {
@@ -97,7 +110,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
     try {
       if (onStepChange) onStepChange(4);
       pushLog("Executing atomic AuctionEscrow.settleAuction() on-chain…", "info", "ESCROW");
-      const hash = await settleEscrowAuction(auction);
+      const hash = await settleEscrowAuction({ ...auction, winning_bid_payload: winningPayload });
       if (onStepChange) onStepChange(5);
       pushLog(`Settled atomically! Tx: ${hash.slice(0, 12)}…`, "success", "SETTLED");
       setStatus({ type: "success", text: `Settled on-chain! Tx: ${hash.slice(0, 14)}…` });
@@ -137,7 +150,7 @@ export default function AuctionPanel({ auction, onRefresh, onLogsChange, onStepC
         </p>
         <p className="text-sm text-white/75 m-0">A bid in the last 2 minutes extends the clock.</p>
 
-        {!auction.settled && auction.winning_bid_payload && (isSeller || isExpired) && (
+        {!auction.settled && winningPayload && (isSeller || isExpired) && (
           <button type="button" onClick={handleSettle} disabled={isBusy} className="ugf-btn mt-2">
             {isBusy ? "Settling…" : isSeller && !isExpired ? "Accept top bid & settle" : "Settle auction"}
           </button>
