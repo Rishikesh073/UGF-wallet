@@ -224,10 +224,11 @@ export function useAuctionEscrow({ onSuccess } = {}) {
         });
 
         if (!res.ok) {
-          if (res.status !== 503 && res.status !== 404) {
+          if (res.status !== 503) {
             const errJson = await res.json().catch(() => ({}));
             throw new Error(errJson.error || "Bid rejected by server verification");
           }
+          await saveLocalAuctionFallback({ ...auction, bids: [] });
           await saveLocalBidFallback(auction.id, {
             id: `bid-${nonce}`,
             bidder: address.toLowerCase(),

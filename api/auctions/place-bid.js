@@ -24,11 +24,26 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { data: auction, error: fetchErr } = await supabase
+    let { data: auction, error: fetchErr } = await supabase
       .from("auctions")
       .select("*")
       .eq("id", auctionId)
       .single();
+
+    // The client may be displaying an on-chain fallback row (for example
+    // "onchain-4") when the indexed UUID is not available in the browser.
+    // Resolve that public on-chain auction number to the real Supabase row
+    // before inserting the bid.
+    if ((!auction || fetchErr) && String(auctionId).startsWith("onchain-")) {
+      const onchainId = String(auctionId).slice("onchain-".length);
+      const fallback = await supabase
+        .from("auctions")
+        .select("*")
+        .eq("onchain_auction_id", onchainId)
+        .single();
+      auction = fallback.data;
+      fetchErr = fallback.error;
+    }
 
     if (fetchErr || !auction) return res.status(404).json({ error: "Auction not found" });
     if (auction.settled) return res.status(400).json({ error: "Auction already settled" });
@@ -84,7 +99,7 @@ export default async function handler(req, res) {
     const { data: bidRecord, error: bidErr } = await supabase
       .from("bids")
       .insert({
-        auction_id: auctionId,
+        auction_id: auction.id,
         bidder: bidderLower,
         amount: numericDisplay,
         amount_raw: String(bid.amount),
@@ -107,14 +122,14 @@ export default async function handler(req, res) {
         winning_bid_payload: { bid, signature },
         ends_at: updatedEndsAt,
       })
-      .eq("id", auctionId);
+      .eq("id", auction.id);
 
     if (prevBidder && prevBidder !== bidderLower) {
       await supabase.from("notifications").insert([
         {
           recipient_wallet: prevBidder,
           type: "OUTBID",
-          auction_id: auctionId,
+          auction_id: auction.id,
           message: `You were outbid on ${auction.nft_name}! New top bid: ${numericDisplay.toFixed(2)} USDC.`,
         },
       ]);
