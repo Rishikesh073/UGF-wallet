@@ -124,16 +124,24 @@ export default async function handler(req, res) {
       })
       .eq("id", auction.id);
 
+    const notifications = [
+      {
+        // A new-bid alert is private to the auction owner.
+        recipient_wallet: auction.seller.toLowerCase(),
+        type: "NEW_AUCTION",
+        auction_id: auction.id,
+        message: `New bid received on ${auction.nft_name}: ${numericDisplay.toFixed(2)} USDC.`,
+      },
+    ];
     if (prevBidder && prevBidder !== bidderLower) {
-      await supabase.from("notifications").insert([
-        {
-          recipient_wallet: prevBidder,
-          type: "OUTBID",
-          auction_id: auction.id,
-          message: `You were outbid on ${auction.nft_name}! New top bid: ${numericDisplay.toFixed(2)} USDC.`,
-        },
-      ]);
+      notifications.push({
+        recipient_wallet: prevBidder,
+        type: "OUTBID",
+        auction_id: auction.id,
+        message: `You were outbid on ${auction.nft_name}! New top bid: ${numericDisplay.toFixed(2)} USDC.`,
+      });
     }
+    await supabase.from("notifications").insert(notifications);
 
     return res.status(200).json({ success: true, bid: bidRecord, endsAt: updatedEndsAt });
   } catch (err) {
