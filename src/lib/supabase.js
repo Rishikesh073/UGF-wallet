@@ -27,7 +27,7 @@ function saveLocalAuctions(list) {
 export async function fetchAuctions() {
   const local = getLocalAuctions();
   try {
-    const response = await fetch("/api/auctions");
+    const response = await fetch("/api/auctions/bids?mode=all");
     if (response.ok) {
       const { auctions } = await response.json();
       const serverIds = new Set((auctions || []).map((auction) => auction.onchain_auction_id));
